@@ -78,6 +78,16 @@ moves the failure from build time to run time; never set it in production.
 
 ### Database setup
 
+**No Docker?** Use a hosted Supabase project —
+[`SETUP-HOSTED.md`](SETUP-HOSTED.md) walks through it end to end. Once you have
+the project's four values, setup is one command:
+
+```bash
+npm run setup:hosted    # writes .env.local, applies migrations + seed, creates demo accounts
+```
+
+Otherwise:
+
 ```bash
 # Local, with Docker:
 npx supabase start

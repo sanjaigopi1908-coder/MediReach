@@ -15,7 +15,10 @@
     "db:columns": "node scripts/check-columns.mjs",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run db:check",
     "test:integration": "vitest run tests/integration",
-    "seed:demo": "node scripts/seed-demo-accounts.mjs"
+    "seed:demo": "node scripts/seed-demo-accounts.mjs",
+    "db:push": "node scripts/db-push.mjs",
+    "db:push:seed": "node scripts/db-push.mjs --seed",
+    "setup:hosted": "node scripts/setup-hosted.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",
@@ -41,6 +44,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "libpg-query": "^18.3.0",
+    "pg": "^8.23.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

@@ -64,7 +64,7 @@ const DOCTORS = [
   { key: 'cardiologist', name: 'Asha Ramanathan', quals: 'MBBS, MD, DM (Cardiology)', years: 14, fee: 800, video: 600, place: 'bengaluru', langs: ['English', 'Tamil', 'Kannada'] },
   { key: 'dermatologist', name: 'Vikram Shetty', quals: 'MBBS, MD (Dermatology)', years: 9, fee: 600, video: 450, place: 'bengaluru', langs: ['English', 'Hindi', 'Kannada'] },
   { key: 'pediatrician', name: 'Meera Krishnan', quals: 'MBBS, MD (Paediatrics)', years: 17, fee: 550, video: 400, place: 'chennai', langs: ['English', 'Tamil'] },
-  { key: 'orthopedic', name: 'Sanjay Pillai', quals: 'MBBS, MS (Orthopaedics)', years: 21, fee: 900, video: null, place: 'chennai', langs: ['English', 'Malayalam', 'Tamil'] },
+  { key: 'orthopedic-specialist', name: 'Sanjay Pillai', quals: 'MBBS, MS (Orthopaedics)', years: 21, fee: 900, video: null, place: 'chennai', langs: ['English', 'Malayalam', 'Tamil'] },
   { key: 'general-physician', name: 'Fatima Noor', quals: 'MBBS, MD (General Medicine)', years: 7, fee: 400, video: 300, place: 'coimbatore', langs: ['English', 'Tamil', 'Urdu'] },
   { key: 'gynecologist', name: 'Lakshmi Venkatesh', quals: 'MBBS, MS (Obstetrics & Gynaecology)', years: 12, fee: 700, video: 550, place: 'hyderabad', langs: ['English', 'Telugu', 'Hindi'] },
 ];
