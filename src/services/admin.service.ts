@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import type { AdminDoctorRow, AdminPatientRow, AdminReviewRow, PlatformStatistics } from '@/types/domain';
 
@@ -13,7 +14,12 @@ import type { AdminDoctorRow, AdminPatientRow, AdminReviewRow, PlatformStatistic
  * make every bug in this layer a data breach.
  */
 
-export async function getPlatformStatistics(): Promise<PlatformStatistics | null> {
+/*
+ * cache() deduplicates within one render pass. The admin layout needs
+ * pendingDoctors for the sidebar badge and the overview page needs the whole
+ * set; without this that is a second call for figures already in hand.
+ */
+export const getPlatformStatistics = cache(async (): Promise<PlatformStatistics | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('platform_statistics');
 
@@ -39,7 +45,7 @@ export async function getPlatformStatistics(): Promise<PlatformStatistics | null
     hiddenReviews: num('hidden_reviews'),
     suspendedAccounts: num('suspended_accounts'),
   };
-}
+});
 
 /** Doctors awaiting or holding a verification decision. */
 export async function getDoctorsForReview(

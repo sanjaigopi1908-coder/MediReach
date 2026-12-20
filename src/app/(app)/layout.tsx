@@ -9,7 +9,7 @@ import {
   Video,
 } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
-import { getSessionUser } from '@/lib/auth/session';
+import { requireUser } from '@/lib/auth/session';
 import { getUnreadNotificationCount } from '@/services/appointment.service';
 
 /*
@@ -27,8 +27,10 @@ export const instant = false;
  * being duplicated under /patient and /doctor.
  */
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const user = await getSessionUser();
-  if (!user) redirect('/login?next=/messages');
+  // requireUser, not getSessionUser: it also turns a suspended or deleted
+  // account away, which the role layouts get from requireRole and this shared
+  // area would otherwise be missing.
+  const user = await requireUser('/messages');
   if (user.role === 'admin') redirect('/admin/dashboard');
 
   const unread = await getUnreadNotificationCount(user.userId);

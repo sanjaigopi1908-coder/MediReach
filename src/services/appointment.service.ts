@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import type { AppointmentDetail } from '@/types/domain';
 import type { AppointmentStatus } from '@/config/constants';
@@ -165,8 +166,15 @@ export async function getAppointment(id: string): Promise<AppointmentDetail | nu
   return toDetail(data as unknown as JoinedRow);
 }
 
-/** Counts for the doctor's dashboard tiles. */
-export async function getDoctorDashboardStats(doctorId: string) {
+/*
+ * Counts for the doctor's dashboard tiles.
+ *
+ * cache() deduplicates within one render pass. The doctor layout needs
+ * pendingRequests for the sidebar badge and the dashboard below it needs the
+ * whole set; without this that is a second round of queries for figures
+ * already in hand.
+ */
+export const getDoctorDashboardStats = cache(async (doctorId: string) => {
   const supabase = await createClient();
   const now = new Date();
   const startOfDay = new Date(now);
@@ -205,10 +213,10 @@ export async function getDoctorDashboardStats(doctorId: string) {
     // count(distinct) over PostgREST.
     totalPatients: new Set((patients.data ?? []).map((r) => r.patient_id)).size,
   };
-}
+});
 
 /** Counts for the patient's dashboard tiles. */
-export async function getPatientDashboardStats(patientId: string) {
+export const getPatientDashboardStats = cache(async (patientId: string) => {
   const supabase = await createClient();
   const nowIso = new Date().toISOString();
 
@@ -235,10 +243,10 @@ export async function getPatientDashboardStats(patientId: string) {
     completedAppointments: completed.count ?? 0,
     totalAppointments: total.count ?? 0,
   };
-}
+});
 
 /** Unread notification count for the dashboard bell. */
-export async function getUnreadNotificationCount(userId: string): Promise<number> {
+export const getUnreadNotificationCount = cache(async (userId: string): Promise<number> => {
   const supabase = await createClient();
   const { count } = await supabase
     .from('notifications')
@@ -246,4 +254,4 @@ export async function getUnreadNotificationCount(userId: string): Promise<number
     .eq('user_id', userId)
     .is('read_at', null);
   return count ?? 0;
-}
+});

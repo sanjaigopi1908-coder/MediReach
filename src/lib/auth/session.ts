@@ -8,10 +8,22 @@ import type { Actor } from '@/lib/algorithms/authorization';
 /**
  * Server-side session access.
  *
- * Every function here uses `supabase.auth.getUser()`, which revalidates the
- * JWT against Supabase Auth. `getSession()` merely decodes the cookie, which
- * the client controls — it must never be the basis of an authorization
- * decision.
+ * Identity comes from `supabase.auth.getClaims()`, which verifies the JWT's
+ * signature against the project's published JWKS using WebCrypto — locally,
+ * in about a millisecond. `getUser()` proves the same thing by asking the
+ * auth server, which from here costs a ~300 ms round trip to Stockholm on
+ * every single page. `getSession()` remains forbidden: it decodes the cookie
+ * without verifying anything, and the client owns the cookie.
+ *
+ * Two properties make the swap safe rather than merely faster:
+ *
+ *   - If the project is ever switched back to a symmetric (HS*) signing
+ *     secret, or WebCrypto is unavailable, getClaims() falls back to
+ *     getUser() by itself. It degrades to slow, never to unverified.
+ *   - A valid signature only proves the token was issued by this project.
+ *     Whether the account still exists and is still active is read from the
+ *     `profiles` row below on every request, so a suspension or deletion
+ *     takes effect immediately rather than when the token expires.
  *
  * `cache()` deduplicates the lookup within a single render pass, so a layout
  * and three Server Components asking "who is this?" cost one round-trip.
@@ -29,32 +41,33 @@ export interface SessionUser extends Actor {
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { data: claims, error } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
 
-  if (error || !user) return null;
+  if (error || !userId) return null;
 
+  /*
+   * A doctor's verification state is part of their authorization context, so
+   * it is embedded here rather than fetched in a second round trip. The
+   * relationship has to be named: `doctors` references `profiles` twice,
+   * once as the doctor themself and once as the administrator who verified
+   * them, and PostgREST refuses to guess between them.
+   */
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, role, full_name, email, phone, avatar_url, account_status, email_verified')
-    .eq('id', user.id)
+    .select(
+      'id, role, full_name, email, phone, avatar_url, account_status, email_verified, doctors!doctors_id_fkey(verification_status)',
+    )
+    .eq('id', userId)
     .single();
 
   if (!profile) return null;
 
-  // A doctor's verification state is part of their authorization context, so
-  // it is fetched here rather than re-queried at every call site.
-  let doctorVerified: boolean | undefined;
-  if (profile.role === 'doctor') {
-    const { data: doctor } = await supabase
-      .from('doctors')
-      .select('verification_status')
-      .eq('id', user.id)
-      .single();
-    doctorVerified = doctor?.verification_status === 'verified';
-  }
+  // One-to-one on a shared primary key, but PostgREST may shape it either way.
+  const doctorRow = Array.isArray(profile.doctors) ? profile.doctors[0] : profile.doctors;
+
+  const doctorVerified =
+    profile.role === 'doctor' ? doctorRow?.verification_status === 'verified' : undefined;
 
   return {
     userId: profile.id,
