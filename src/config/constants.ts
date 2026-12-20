@@ -123,6 +123,15 @@ export const DEFAULT_RADIUS_KM: SearchRadiusKm = 10;
 export const ANY_DISTANCE = 'any';
 export type SearchRadius = SearchRadiusKm | typeof ANY_DISTANCE;
 
+/**
+ * How long an urgent video consultation is scheduled for. Mirrors
+ * start_urgent_consultation() in migration 0017 — change both together.
+ */
+export const URGENT_CONSULTATION_MINUTES = 15;
+
+/** On-call windows a doctor can choose, in minutes. Capped at 8 h in the database. */
+export const URGENT_ON_CALL_OPTIONS = [30, 60, 120, 240] as const;
+
 /** How many doctors to show when a bounded search found none nearby. */
 export const NEAREST_FALLBACK_COUNT = 6;
 

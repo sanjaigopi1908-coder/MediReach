@@ -99,6 +99,23 @@ export interface Doctor {
   updatedAt: string;
 }
 
+/** A doctor on call for an immediate video consultation. */
+export interface UrgentCareDoctor {
+  doctorId: string;
+  fullName: string;
+  avatarUrl: string | null;
+  specialtyName: string | null;
+  qualifications: string;
+  experienceYears: number;
+  videoConsultationFee: number;
+  city: string | null;
+  ratingAverage: number;
+  ratingCount: number;
+  /** When this doctor's on-call window closes. */
+  availableUntil: string;
+  distanceKm: number | null;
+}
+
 /** A doctor joined with their profile, specialty and (optionally) distance. */
 export interface DoctorListing {
   doctorId: string;

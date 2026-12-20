@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Search,
   Settings,
+  Siren,
   User,
   Video,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { getUnreadNotificationCount } from '@/services/appointment.service';
 const NAV = [
   { href: '/patient/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="size-5" aria-hidden /> },
   { href: '/doctors', label: 'Find a doctor', icon: <Search className="size-5" aria-hidden /> },
+  { href: '/urgent-care', label: 'Talk to a doctor now', icon: <Siren className="size-5" aria-hidden /> },
   { href: '/patient/appointments', label: 'Appointments', icon: <CalendarDays className="size-5" aria-hidden /> },
   { href: '/consultation', label: 'Consultations', icon: <Video className="size-5" aria-hidden /> },
   { href: '/messages', label: 'Messages', icon: <MessageSquare className="size-5" aria-hidden /> },

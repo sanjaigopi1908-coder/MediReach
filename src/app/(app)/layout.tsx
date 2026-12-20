@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Search,
+  Siren,
   Video,
 } from 'lucide-react';
 import { DashboardShell } from '@/components/layout/DashboardShell';
@@ -39,7 +40,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const nav = [
     { href: home, label: 'Dashboard', icon: <LayoutDashboard className="size-5" aria-hidden /> },
     ...(user.role === 'patient'
-      ? [{ href: '/doctors', label: 'Find a doctor', icon: <Search className="size-5" aria-hidden /> }]
+      ? [
+          { href: '/doctors', label: 'Find a doctor', icon: <Search className="size-5" aria-hidden /> },
+          { href: '/urgent-care', label: 'Talk to a doctor now', icon: <Siren className="size-5" aria-hidden /> },
+        ]
       : []),
     {
       href: user.role === 'doctor' ? '/doctor/appointments' : '/patient/appointments',

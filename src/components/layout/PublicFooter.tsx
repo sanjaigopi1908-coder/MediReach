@@ -9,6 +9,7 @@ const COLUMNS = [
     title: 'Patients',
     links: [
       { href: '/doctors', label: 'Find a doctor' },
+      { href: '/urgent-care', label: 'Talk to a doctor now' },
       { href: '/hospitals', label: 'Nearby hospitals' },
       { href: '/register', label: 'Create an account' },
       { href: '/emergency', label: 'Emergency help' },

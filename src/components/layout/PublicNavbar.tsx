@@ -11,6 +11,7 @@ import { EMERGENCY_NUMBER } from '@/config/constants';
 
 const NAV_LINKS = [
   { href: '/doctors', label: 'Find a Doctor' },
+  { href: '/urgent-care', label: 'Talk to a Doctor Now' },
   { href: '/specialties', label: 'Specialties' },
   { href: '/hospitals', label: 'Hospitals' },
   { href: '/about', label: 'About' },

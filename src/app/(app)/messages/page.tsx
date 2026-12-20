@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { MessageSquareOff } from 'lucide-react';
 import { PageHeader } from '@/components/layout/DashboardShell';
 import { Avatar } from '@/components/ui/Avatar';
@@ -9,7 +8,6 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { LinkButton } from '@/components/ui/Button';
 import { getConversations } from '@/services/messaging.service';
-import { startConversationAction } from '@/services/messaging.actions';
 import { getSessionUser } from '@/lib/auth/session';
 
 export const metadata: Metadata = {
@@ -17,20 +15,22 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-async function Inbox({ searchParams }: { searchParams: SearchParams }) {
-  const search = await searchParams;
+async function Inbox() {
   const user = await getSessionUser();
   if (!user || user.role === 'admin') return null;
 
-  // Arriving from "Message this doctor": open or create the thread, then
-  // redirect so a refresh does not try to create it again.
-  if (typeof search.doctor === 'string' && user.role === 'patient') {
-    const result = await startConversationAction(search.doctor);
-    if (result.ok) redirect(`/messages/${result.data.conversationId}`);
-  }
-
+  /*
+   * "Message this doctor" used to arrive here as /messages?doctor=<id>, and
+   * this component called startConversationAction to open or create the
+   * thread. Two things were wrong with that. Next refuses it outright —
+   * revalidatePath() cannot run during a render — and underneath that lies
+   * the real problem: it made a GET request create a row. A prefetch, a
+   * crawler or a reload would each have tried to start a conversation.
+   *
+   * The button is now a client component that invokes the action on click
+   * and navigates with its result, so creation happens exactly once, when
+   * someone asks for it. See MessageDoctorButton.
+   */
   const conversations = await getConversations(
     user.userId,
     user.role === 'doctor' ? 'doctor' : 'patient',
@@ -100,7 +100,7 @@ async function Inbox({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-export default function MessagesPage({ searchParams }: { searchParams: SearchParams }) {
+export default function MessagesPage() {
   return (
     <>
       <PageHeader
@@ -108,7 +108,7 @@ export default function MessagesPage({ searchParams }: { searchParams: SearchPar
         description="Follow-up questions with doctors you have seen. Not for urgent care."
       />
       <Suspense fallback={<LoadingBlock label="Loading conversations…" />}>
-        <Inbox searchParams={searchParams} />
+        <Inbox />
       </Suspense>
     </>
   );

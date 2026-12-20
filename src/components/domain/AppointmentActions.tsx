@@ -13,6 +13,7 @@ import {
   respondToAppointmentAction,
   submitReviewAction,
 } from '@/services/appointment.actions';
+import { MessageDoctorButton } from '@/components/domain/MessageDoctorButton';
 import { CANCELLATION_WINDOW_MINUTES } from '@/config/constants';
 import type { AppointmentDetail } from '@/types/domain';
 import { cn } from '@/lib/utils';
@@ -82,10 +83,7 @@ export function PatientAppointmentActions({
       )}
 
       {appointment.status === 'confirmed' && (
-        <LinkButton href={`/messages?doctor=${appointment.doctorId}`} variant="outline" size="sm">
-          <MessageSquare className="size-4" aria-hidden />
-          Message
-        </LinkButton>
+        <MessageDoctorButton doctorId={appointment.doctorId} />
       )}
 
       {canReview && (

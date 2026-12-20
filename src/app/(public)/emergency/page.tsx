@@ -119,6 +119,104 @@ export default function EmergencyPage() {
             </p>
           </Link>
         </section>
+
+        {/*
+          Placed last on purpose. Someone in a real emergency must reach the
+          call button without reading a table, so the explanation of what
+          MediReach can and cannot do sits below everything urgent.
+        */}
+        <section className="mt-10" aria-labelledby="how-to-use">
+          <h2 id="how-to-use" className="text-lg font-bold text-ink">
+            Which of these three is it?
+          </h2>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-soft">
+            Most harm comes from treating the first row as though it were the second. If you
+            cannot tell which row you are in, act as though it is the first.
+          </p>
+
+          <div className="mt-4 overflow-hidden rounded-xl border border-hairline">
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="sr-only">
+                What to do for a life-threatening emergency, an urgent problem, and a
+                non-urgent problem
+              </caption>
+              <thead>
+                <tr className="bg-slate-50">
+                  <th scope="col" className="w-1/4 px-4 py-3 font-semibold text-ink">
+                    Situation
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold text-ink">
+                    For example
+                  </th>
+                  <th scope="col" className="w-1/3 px-4 py-3 font-semibold text-ink">
+                    What to do
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-t-2 border-red-200 bg-red-50/60">
+                  <th scope="row" className="px-4 py-3.5 align-top font-bold text-emergency">
+                    Life-threatening
+                  </th>
+                  <td className="px-4 py-3.5 align-top leading-relaxed text-ink-soft">
+                    Chest pain, trouble breathing, stroke signs, severe bleeding,
+                    unconsciousness, a serious accident, poisoning
+                  </td>
+                  <td className="px-4 py-3.5 align-top leading-relaxed text-ink">
+                    <strong>Call {EMERGENCY_NUMBER}.</strong> Do not open this app first.
+                    MediReach cannot send an ambulance and nobody here is watching for calls
+                    for help.
+                  </td>
+                </tr>
+
+                <tr className="border-t border-hairline bg-white">
+                  <th scope="row" className="px-4 py-3.5 align-top font-bold text-amber-700">
+                    Urgent, but not life-threatening
+                  </th>
+                  <td className="px-4 py-3.5 align-top leading-relaxed text-ink-soft">
+                    A fever that will not come down, a wound you are unsure about, a reaction
+                    to a new medicine, a worrying symptom at 2 a.m.
+                  </td>
+                  <td className="px-4 py-3.5 align-top leading-relaxed text-ink">
+                    <Link
+                      href="/urgent-care"
+                      className="font-semibold text-brand-700 hover:underline"
+                    >
+                      Talk to a doctor now
+                    </Link>{' '}
+                    — a video call with a verified doctor who is on call, starting
+                    immediately. Or find the{' '}
+                    <Link href="/hospitals" className="font-semibold text-brand-700 hover:underline">
+                      nearest hospital
+                    </Link>
+                    .
+                  </td>
+                </tr>
+
+                <tr className="border-t border-hairline bg-white">
+                  <th scope="row" className="px-4 py-3.5 align-top font-bold text-ink">
+                    Not urgent
+                  </th>
+                  <td className="px-4 py-3.5 align-top leading-relaxed text-ink-soft">
+                    A follow-up, a second opinion, a persistent problem, a routine check
+                  </td>
+                  <td className="px-4 py-3.5 align-top leading-relaxed text-ink">
+                    <Link href="/doctors" className="font-semibold text-brand-700 hover:underline">
+                      Book an appointment
+                    </Link>{' '}
+                    with a doctor near you, in person or by video.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-muted">
+            A video consultation is a conversation with a doctor, not a diagnosis at a
+            distance. Quite often the answer will be &ldquo;go and be seen&rdquo; — getting
+            that answer quickly, from someone qualified to give it, is the point.
+          </p>
+        </section>
       </Container>
     </div>
   );

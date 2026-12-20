@@ -143,6 +143,8 @@ export type DoctorRow = {
   rating_average: number;
   rating_count: number;
   is_accepting_patients: boolean;
+  /** On call for an immediate video consultation until this moment; null when not. */
+  urgent_available_until: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -306,6 +308,22 @@ export type VideoConsultationRow = {
   created_at: string;
   updated_at: string;
 }
+
+/** Return shape of urgent_care_doctors(). */
+export type UrgentCareDoctorRow = {
+  doctor_id: string;
+  full_name: string;
+  avatar_url: string | null;
+  specialty_name: string | null;
+  qualifications: string;
+  experience_years: number;
+  video_consultation_fee: number;
+  city: string | null;
+  rating_average: number;
+  rating_count: number;
+  available_until: string;
+  distance_km: number | null;
+};
 
 /** Return shape of search_doctors_nearby(). */
 export type DoctorSearchResultRow = {
@@ -512,6 +530,23 @@ export type Database = {
           p_offset?: number;
         };
         Returns: DoctorSearchResultRow[];
+      };
+      urgent_care_doctors: {
+        Args: {
+          p_latitude?: number | null;
+          p_longitude?: number | null;
+          p_limit?: number;
+        };
+        Returns: UrgentCareDoctorRow[];
+      };
+      set_urgent_availability: {
+        Args: { p_minutes: number };
+        /** The new deadline, or null when standing down. */
+        Returns: string | null;
+      };
+      start_urgent_consultation: {
+        Args: { p_doctor_id: string; p_reason?: string | null };
+        Returns: AppointmentRow;
       };
       search_hospitals_nearby: {
         Args: {

@@ -13,6 +13,8 @@ import {
   getDoctorAppointments,
   getDoctorDashboardStats,
 } from '@/services/appointment.service';
+import { OnCallToggle } from '@/components/domain/OnCallToggle';
+import { getMyUrgentAvailability } from '@/services/urgent.service';
 import { requireRole } from '@/lib/auth/session';
 
 export const metadata: Metadata = {
@@ -58,10 +60,11 @@ async function DashboardContent() {
   const user = await requireRole('doctor');
   if (!user) return null;
 
-  const [stats, pending, today] = await Promise.all([
+  const [stats, pending, today, onCallUntil] = await Promise.all([
     getDoctorDashboardStats(user.userId),
     getDoctorAppointments(user.userId, { statuses: ['pending'], limit: 5 }),
     getDoctorAppointments(user.userId, { scope: 'upcoming', limit: 5 }),
+    user.doctorVerified ? getMyUrgentAvailability(user.userId) : Promise.resolve(null),
   ]);
 
   return (
@@ -90,6 +93,17 @@ async function DashboardContent() {
           icon={<Users className="size-5" aria-hidden />}
         />
       </div>
+
+      {/*
+        Only offered to a verified doctor: set_urgent_availability refuses
+        anyone else, so showing the control would be an invitation to an
+        error message.
+      */}
+      {user.doctorVerified && (
+        <div className="mb-6">
+          <OnCallToggle availableUntil={onCallUntil} />
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
