@@ -15,7 +15,7 @@ Built as an academic Software Engineering project.
 | TypeScript | `npm run typecheck` | clean |
 | ESLint | `npm run lint` | clean |
 | Unit tests | `npm run test` | 118 passing |
-| SQL grammar (PostgreSQL 18, incl. PL/pgSQL bodies) | `npm run db:check` | 362 statements parse |
+| SQL grammar (PostgreSQL 18, incl. PL/pgSQL bodies) | `npm run db:check` | 367 statements parse |
 | `.select()` columns vs. schema | `npm run db:columns` | 166 references match |
 | Production build | `npm run build` | green |
 | Integration tests | `npm run test:integration` | **20 passing** against a live database |

@@ -36,7 +36,7 @@ What was verified without a database, and still is:
 
 | Check | Command | Result |
 |---|---|---|
-| SQL syntax + PL/pgSQL bodies, via the real PostgreSQL 18 grammar | `npm run db:check` | 362 statements parse |
+| SQL syntax + PL/pgSQL bodies, via the real PostgreSQL 18 grammar | `npm run db:check` | 367 statements parse |
 | Every column named in a `.select()` exists | `npm run db:columns` | 166 references match |
 | Pure algorithm behaviour | `npm run test` | 118 tests pass |
 

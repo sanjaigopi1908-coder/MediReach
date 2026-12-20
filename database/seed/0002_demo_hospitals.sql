@@ -22,6 +22,19 @@
 --   `emergency_verified_source` naming where each was confirmed.
 -- =============================================================================
 
+-- IDEMPOTENCY
+--   `on conflict do nothing` below cannot fire: the only unique key on
+--   hospitals is its primary key `id`, which defaults to gen_random_uuid(), so
+--   every run generated fresh identifiers, conflicted with nothing, and
+--   inserted a second copy of all six records. Re-running the seed duplicated
+--   the demonstration hospitals each time.
+--
+--   Clearing the demonstration rows first makes the file re-runnable. The
+--   predicate is `is_demo_record`, the column that exists precisely to mark
+--   these rows, so this can never touch a genuine hospital record even if one
+--   shares a name.
+delete from public.hospitals where is_demo_record;
+
 insert into public.hospitals (
   name, type, address_line, city, state, pincode, phone,
   latitude, longitude,
@@ -62,5 +75,4 @@ insert into public.hospitals (
    '7 Fixture Road, Demo Hills', 'Bengaluru', 'Karnataka', '560103', '+918000000006',
    12.9280, 77.6760,
    false, false, null,
-   'Mon–Sat, 08:00–19:00', array['Orthopedics','Imaging','Day surgery'], 4.6, true)
-on conflict do nothing;
+   'Mon–Sat, 08:00–19:00', array['Orthopedics','Imaging','Day surgery'], 4.6, true);
