@@ -1,0 +1,619 @@
+/**
+ * Typed shape of the MediReach PostgreSQL schema.
+ *
+ * Hand-maintained to mirror database/migrations exactly. Once a Supabase
+ * project exists, this file can be regenerated instead:
+ *
+ *   npx supabase gen types typescript --project-id <ref> > src/types/database.ts
+ *
+ * Keep the two in step — a drift here shows up as a confident but wrong
+ * autocomplete, which is worse than no types at all.
+ */
+
+export type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
+
+/* -------------------------------------------------------------------------- */
+/* Enums — mirror of 0001_extensions_and_enums.sql                            */
+/* -------------------------------------------------------------------------- */
+
+export type DbUserRole = 'patient' | 'doctor' | 'admin';
+export type DbAccountStatus = 'active' | 'suspended' | 'deleted';
+export type DbVerificationStatus = 'pending' | 'verified' | 'rejected';
+export type DbAppointmentStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'completed'
+  | 'cancelled'
+  | 'rejected'
+  | 'no_show';
+export type DbConsultationType = 'in_person' | 'video';
+export type DbAvailabilityType = 'in_person' | 'video' | 'both';
+export type DbHospitalType = 'government' | 'private' | 'clinic' | 'multispecialty';
+export type DbSlotStatus = 'open' | 'booked' | 'blocked';
+export type DbPaymentStatus = 'unpaid' | 'simulated_paid' | 'paid' | 'refunded' | 'failed';
+export type DbCredentialType = 'degree' | 'registration_certificate' | 'identity_proof' | 'other';
+export type DbGender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
+export type DbVideoProvider = 'demo' | 'daily' | 'agora';
+export type DbNotificationType =
+  | 'appointment_requested'
+  | 'appointment_confirmed'
+  | 'appointment_rejected'
+  | 'appointment_cancelled'
+  | 'appointment_rescheduled'
+  | 'appointment_reminder'
+  | 'consultation_starting'
+  | 'availability_updated'
+  | 'doctor_verified'
+  | 'doctor_rejected'
+  | 'new_message'
+  | 'review_received';
+
+/* -------------------------------------------------------------------------- */
+/* Row shapes                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export type ProfileRow = {
+  id: string;
+  role: DbUserRole;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  avatar_url: string | null;
+  account_status: DbAccountStatus;
+  email_verified: boolean;
+  consent_accepted_at: string | null;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PatientRow = {
+  id: string;
+  date_of_birth: string | null;
+  gender: DbGender | null;
+  blood_group: string | null;
+  address_line: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type EmergencyContactRow = {
+  id: string;
+  patient_id: string;
+  name: string;
+  relationship: string | null;
+  phone: string;
+  is_primary: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type NotificationRow = {
+  id: string;
+  user_id: string;
+  type: DbNotificationType;
+  title: string;
+  body: string;
+  action_url: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type SpecialtyRow = {
+  id: string;
+  slug: string;
+  name: string;
+  icon: string | null;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type DoctorRow = {
+  id: string;
+  specialty_id: string | null;
+  registration_number: string;
+  registration_council: string | null;
+  qualifications: string;
+  experience_years: number;
+  consultation_fee: number;
+  video_consultation_fee: number | null;
+  offers_video: boolean;
+  bio: string | null;
+  languages: string[];
+  clinic_name: string | null;
+  clinic_address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  verification_status: DbVerificationStatus;
+  verified_at: string | null;
+  verified_by: string | null;
+  rejection_reason: string | null;
+  rating_average: number;
+  rating_count: number;
+  is_accepting_patients: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type DoctorCredentialRow = {
+  id: string;
+  doctor_id: string;
+  document_type: DbCredentialType;
+  storage_path: string;
+  file_name: string;
+  file_size_bytes: number | null;
+  mime_type: string | null;
+  review_status: DbVerificationStatus;
+  review_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  uploaded_at: string;
+}
+
+export type HospitalRow = {
+  id: string;
+  name: string;
+  type: DbHospitalType;
+  address_line: string;
+  city: string;
+  state: string;
+  pincode: string | null;
+  phone: string | null;
+  website: string | null;
+  latitude: number;
+  longitude: number;
+  has_emergency: boolean;
+  emergency_verified: boolean;
+  emergency_verified_source: string | null;
+  emergency_verified_at: string | null;
+  operating_hours: string | null;
+  facilities: string[];
+  rating_average: number | null;
+  is_demo_record: boolean;
+  /** False withdraws the hospital from public search; administrators only. */
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type DoctorHospitalRow = {
+  doctor_id: string;
+  hospital_id: string;
+  role_title: string | null;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export type DoctorAvailabilityRow = {
+  id: string;
+  doctor_id: string;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  slot_duration_minutes: number;
+  break_start_time: string | null;
+  break_end_time: string | null;
+  consultation_type: DbAvailabilityType;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AvailabilityExceptionRow = {
+  id: string;
+  doctor_id: string;
+  exception_date: string;
+  reason: string | null;
+  is_full_day: boolean;
+  start_time: string | null;
+  end_time: string | null;
+  created_at: string;
+}
+
+export type AvailabilitySlotRow = {
+  id: string;
+  doctor_id: string;
+  starts_at: string;
+  ends_at: string;
+  consultation_type: DbAvailabilityType;
+  status: DbSlotStatus;
+  appointment_id: string | null;
+  source_rule_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AppointmentRow = {
+  id: string;
+  patient_id: string;
+  doctor_id: string;
+  slot_id: string | null;
+  consultation_type: DbConsultationType;
+  status: DbAppointmentStatus;
+  scheduled_start: string;
+  scheduled_end: string;
+  reason_for_visit: string | null;
+  doctor_note: string | null;
+  cancellation_reason: string | null;
+  rejection_reason: string | null;
+  cancelled_by: string | null;
+  fee_amount: number;
+  payment_status: DbPaymentStatus;
+  rescheduled_from_id: string | null;
+  confirmed_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ReviewRow = {
+  id: string;
+  appointment_id: string;
+  patient_id: string;
+  doctor_id: string;
+  rating: number;
+  comment: string | null;
+  is_hidden: boolean;
+  moderation_note: string | null;
+  moderated_by: string | null;
+  moderated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ConversationRow = {
+  id: string;
+  patient_id: string;
+  doctor_id: string;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type MessageRow = {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type VideoConsultationRow = {
+  id: string;
+  appointment_id: string;
+  room_name: string;
+  provider: DbVideoProvider;
+  started_at: string | null;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  patient_joined_at: string | null;
+  doctor_joined_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Return shape of search_doctors_nearby(). */
+export type DoctorSearchResultRow = {
+  doctor_id: string;
+  full_name: string;
+  avatar_url: string | null;
+  specialty_name: string | null;
+  specialty_slug: string | null;
+  qualifications: string;
+  experience_years: number;
+  consultation_fee: number;
+  video_consultation_fee: number | null;
+  offers_video: boolean;
+  clinic_name: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  rating_average: number;
+  rating_count: number;
+  is_accepting_patients: boolean;
+  distance_km: number | null;
+  total_count: number;
+}
+
+/** Return shape of search_hospitals_nearby(). */
+export type HospitalSearchResultRow = Omit<
+  HospitalRow,
+  'website' | 'emergency_verified_at' | 'created_at' | 'updated_at'
+> & {
+  distance_km: number | null;
+};
+
+/* -------------------------------------------------------------------------- */
+/* Supabase Database generic                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Columns a client may supply on insert: derived rather than restated. */
+type Insertable<T, Required extends keyof T = never> = Partial<T> & Pick<T, Required>;
+
+export type Database = {
+  public: {
+    Tables: {
+      profiles: {
+        Row: ProfileRow;
+        Insert: Insertable<ProfileRow, 'id' | 'full_name' | 'email'>;
+        Update: Partial<ProfileRow>;
+        Relationships: [];
+      };
+      patients: {
+        Row: PatientRow;
+        Insert: Insertable<PatientRow, 'id'>;
+        Update: Partial<PatientRow>;
+        Relationships: [];
+      };
+      emergency_contacts: {
+        Row: EmergencyContactRow;
+        Insert: Insertable<EmergencyContactRow, 'patient_id' | 'name' | 'phone'>;
+        Update: Partial<EmergencyContactRow>;
+        Relationships: [];
+      };
+      notifications: {
+        Row: NotificationRow;
+        Insert: Insertable<NotificationRow, 'user_id' | 'type' | 'title' | 'body'>;
+        Update: Partial<NotificationRow>;
+        Relationships: [];
+      };
+      specialties: {
+        Row: SpecialtyRow;
+        Insert: Insertable<SpecialtyRow, 'slug' | 'name'>;
+        Update: Partial<SpecialtyRow>;
+        Relationships: [];
+      };
+      doctors: {
+        Row: DoctorRow;
+        Insert: Insertable<DoctorRow, 'id' | 'registration_number' | 'qualifications'>;
+        Update: Partial<DoctorRow>;
+        Relationships: [];
+      };
+      doctor_credentials: {
+        Row: DoctorCredentialRow;
+        Insert: Insertable<
+          DoctorCredentialRow,
+          'doctor_id' | 'document_type' | 'storage_path' | 'file_name'
+        >;
+        Update: Partial<DoctorCredentialRow>;
+        Relationships: [];
+      };
+      hospitals: {
+        Row: HospitalRow;
+        Insert: Insertable<
+          HospitalRow,
+          'name' | 'type' | 'address_line' | 'city' | 'state' | 'latitude' | 'longitude'
+        >;
+        Update: Partial<HospitalRow>;
+        Relationships: [];
+      };
+      doctor_hospitals: {
+        Row: DoctorHospitalRow;
+        Insert: Insertable<DoctorHospitalRow, 'doctor_id' | 'hospital_id'>;
+        Update: Partial<DoctorHospitalRow>;
+        Relationships: [];
+      };
+      doctor_availability: {
+        Row: DoctorAvailabilityRow;
+        Insert: Insertable<
+          DoctorAvailabilityRow,
+          'doctor_id' | 'weekday' | 'start_time' | 'end_time'
+        >;
+        Update: Partial<DoctorAvailabilityRow>;
+        Relationships: [];
+      };
+      availability_exceptions: {
+        Row: AvailabilityExceptionRow;
+        Insert: Insertable<AvailabilityExceptionRow, 'doctor_id' | 'exception_date'>;
+        Update: Partial<AvailabilityExceptionRow>;
+        Relationships: [];
+      };
+      availability_slots: {
+        Row: AvailabilitySlotRow;
+        Insert: Insertable<AvailabilitySlotRow, 'doctor_id' | 'starts_at' | 'ends_at'>;
+        Update: Partial<AvailabilitySlotRow>;
+        Relationships: [];
+      };
+      appointments: {
+        Row: AppointmentRow;
+        // NOTE: appointments has no RLS insert/update policy, so these
+        // operations always fail from a client. Every mutation goes through
+        // the RPCs below (book_appointment, cancel_appointment, ...). The
+        // types stay permissive because supabase-js requires a valid table
+        // shape; the database is what refuses the write.
+        Insert: Insertable<AppointmentRow, 'patient_id' | 'doctor_id' | 'consultation_type' | 'scheduled_start' | 'scheduled_end'>;
+        Update: Partial<AppointmentRow>;
+        Relationships: [];
+      };
+      reviews: {
+        Row: ReviewRow;
+        Insert: Insertable<ReviewRow, 'appointment_id' | 'patient_id' | 'doctor_id' | 'rating'>;
+        Update: Partial<ReviewRow>;
+        Relationships: [];
+      };
+      conversations: {
+        Row: ConversationRow;
+        Insert: Insertable<ConversationRow, 'patient_id' | 'doctor_id'>;
+        Update: Partial<ConversationRow>;
+        Relationships: [];
+      };
+      messages: {
+        Row: MessageRow;
+        Insert: Insertable<MessageRow, 'conversation_id' | 'sender_id' | 'body'>;
+        Update: Partial<MessageRow>;
+        Relationships: [];
+      };
+      video_consultations: {
+        Row: VideoConsultationRow;
+        Insert: Insertable<VideoConsultationRow, 'appointment_id'>;
+        Update: Partial<VideoConsultationRow>;
+        Relationships: [];
+      };
+    };
+    Views: {
+      doctor_directory: {
+        Row: {
+          doctor_id: string;
+          full_name: string;
+          avatar_url: string | null;
+          specialty_name: string | null;
+          specialty_slug: string | null;
+          qualifications: string;
+          experience_years: number;
+          consultation_fee: number;
+          video_consultation_fee: number | null;
+          offers_video: boolean;
+          bio: string | null;
+          languages: string[];
+          clinic_name: string | null;
+          clinic_address: string | null;
+          city: string | null;
+          state: string | null;
+          latitude: number | null;
+          longitude: number | null;
+          rating_average: number;
+          rating_count: number;
+          is_accepting_patients: boolean;
+          verification_status: DbVerificationStatus;
+          is_verified: boolean;
+        };
+        Relationships: [];
+      };
+    };
+    Functions: {
+      search_doctors_nearby: {
+        Args: {
+          p_latitude?: number | null;
+          p_longitude?: number | null;
+          p_radius_km?: number | null;
+          p_specialty_slug?: string | null;
+          p_query?: string | null;
+          p_max_fee?: number | null;
+          p_min_rating?: number | null;
+          p_video_only?: boolean;
+          p_available_only?: boolean;
+          p_sort_by?: string;
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: DoctorSearchResultRow[];
+      };
+      search_hospitals_nearby: {
+        Args: {
+          p_latitude?: number | null;
+          p_longitude?: number | null;
+          p_radius_km?: number | null;
+          p_query?: string | null;
+          p_types?: DbHospitalType[] | null;
+          p_emergency_only?: boolean;
+          p_limit?: number;
+        };
+        Returns: HospitalSearchResultRow[];
+      };
+      ensure_slots_for_date: {
+        Args: { p_doctor_id: string; p_date: string };
+        Returns: undefined;
+      };
+      ensure_slots_for_range: {
+        Args: { p_doctor_id: string; p_from: string; p_to: string };
+        Returns: undefined;
+      };
+      book_appointment: {
+        Args: {
+          p_doctor_id: string;
+          p_starts_at: string;
+          p_consultation_type: DbConsultationType;
+          p_reason?: string | null;
+        };
+        Returns: AppointmentRow;
+      };
+      respond_to_appointment: {
+        Args: { p_appointment_id: string; p_accept: boolean; p_reason?: string | null };
+        Returns: AppointmentRow;
+      };
+      cancel_appointment: {
+        Args: { p_appointment_id: string; p_reason?: string | null };
+        Returns: AppointmentRow;
+      };
+      reschedule_appointment: {
+        Args: { p_appointment_id: string; p_new_starts_at: string };
+        Returns: AppointmentRow;
+      };
+      complete_appointment: {
+        Args: { p_appointment_id: string; p_note?: string | null };
+        Returns: AppointmentRow;
+      };
+      verify_doctor: {
+        Args: { p_doctor_id: string; p_approve: boolean; p_reason?: string | null };
+        Returns: DoctorRow;
+      };
+      set_account_status: {
+        Args: { p_user_id: string; p_status: DbAccountStatus };
+        Returns: ProfileRow;
+      };
+      moderate_review: {
+        Args: { p_review_id: string; p_hide: boolean; p_note?: string | null };
+        Returns: ReviewRow;
+      };
+      platform_statistics: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      delete_my_account: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      ensure_conversation: {
+        Args: { p_doctor_id: string };
+        Returns: ConversationRow;
+      };
+      get_consultation_room: {
+        Args: { p_appointment_id: string };
+        Returns: VideoConsultationRow;
+      };
+      haversine_km: {
+        Args: { lat1: number; lon1: number; lat2: number; lon2: number };
+        Returns: number;
+      };
+      /**
+       * Reads the caller's role from `profiles`, NOT from a JWT claim, so it
+       * cannot be spoofed by a client that edits its own token.
+       */
+      is_admin: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+    };
+    Enums: {
+      user_role: DbUserRole;
+      account_status: DbAccountStatus;
+      verification_status: DbVerificationStatus;
+      appointment_status: DbAppointmentStatus;
+      consultation_type: DbConsultationType;
+      availability_type: DbAvailabilityType;
+      hospital_type: DbHospitalType;
+      slot_status: DbSlotStatus;
+      payment_status: DbPaymentStatus;
+      credential_type: DbCredentialType;
+      notification_type: DbNotificationType;
+      gender: DbGender;
+      video_provider: DbVideoProvider;
+    };
+    CompositeTypes: Record<string, never>;
+  };
+}

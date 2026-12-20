@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   MediReach design tokens
+   Healthcare palette: medical blue (brand) + teal accent on white surfaces.
+   Declared with Tailwind v4 @theme so every token generates real utilities
+   (bg-brand-600, text-teal-500, ring-brand-200 ...).
+   ========================================================================== */
+@theme {
+  /* Medical blue - primary */
+  --color-brand-50: #eef5ff;
+  --color-brand-100: #d9e8ff;
+  --color-brand-200: #bcd7ff;
+  --color-brand-300: #8ebcff;
+  --color-brand-400: #5998fb;
+  --color-brand-500: #2e76ef;
+  --color-brand-600: #1565d8;
+  --color-brand-700: #0f4fae;
+  --color-brand-800: #11428b;
+  --color-brand-900: #133a73;
+  --color-brand-950: #0d2447;
+
+  /* Teal - accent */
+  --color-teal-50: #e6faf7;
+  --color-teal-100: #c7f3ed;
+  --color-teal-200: #95e8dd;
+  --color-teal-300: #5dd6c7;
+  --color-teal-400: #2bbdae;
+  --color-teal-500: #0fb5a5;
+  --color-teal-600: #0a8f84;
+  --color-teal-700: #0c726a;
+  --color-teal-800: #0e5b55;
+  --color-teal-900: #0f4b47;
+
+  /* Emergency - deliberately distinct from the danger/validation red */
+  --color-emergency: #d32029;
+  --color-emergency-dark: #9b1117;
+
+  /* Surfaces */
+  --color-canvas: #f6f8fb;
+  --color-surface: #ffffff;
+  --color-ink: #0e1726;
+  --color-ink-soft: #55637a;
+  --color-ink-muted: #8a96a8;
+  --color-hairline: #e1e8f0;
+
+  /* Typography */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Visible, consistent focus ring for keyboard users (accessibility / WCAG) */
+:focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Utility: subtle grid backdrop used on marketing sections */
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(21, 101, 216, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(21, 101, 216, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
