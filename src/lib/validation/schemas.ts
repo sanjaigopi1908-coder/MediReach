@@ -14,6 +14,7 @@ import { z } from 'zod';
 import {
   CONSULTATION_TYPES,
   HOSPITAL_TYPES,
+  ANY_DISTANCE,
   SEARCH_RADII_KM,
   SLOT_DURATIONS_MINUTES,
 } from '@/config/constants';
@@ -215,9 +216,13 @@ export const doctorSearchParamsSchema = z.object({
   lat: z.coerce.number().min(-90).max(90).optional().catch(undefined),
   lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
   place: z.string().trim().max(120).optional().catch(undefined),
-  radius: z.coerce
-    .number()
-    .refine((v) => (SEARCH_RADII_KM as readonly number[]).includes(v))
+  // 'any' means "rank by distance, exclude nobody". Absent means "use the
+  // default radius" — a different thing, so the two are not collapsed.
+  radius: z
+    .union([
+      z.literal(ANY_DISTANCE),
+      z.coerce.number().refine((v) => (SEARCH_RADII_KM as readonly number[]).includes(v)),
+    ])
     .optional()
     .catch(undefined),
   maxFee: z.coerce.number().min(0).max(100000).optional().catch(undefined),
@@ -236,7 +241,10 @@ export const hospitalSearchParamsSchema = z.object({
   q: z.string().trim().max(120).optional().catch(undefined),
   lat: z.coerce.number().min(-90).max(90).optional().catch(undefined),
   lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
-  radius: z.coerce.number().min(1).max(50).optional().catch(undefined),
+  radius: z
+    .union([z.literal(ANY_DISTANCE), z.coerce.number().min(1).max(50)])
+    .optional()
+    .catch(undefined),
   types: z
     .string()
     .optional()

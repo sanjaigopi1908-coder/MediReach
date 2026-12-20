@@ -5,7 +5,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Crosshair, Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Field';
-import { HOSPITAL_TYPES, HOSPITAL_TYPE_LABEL, SEARCH_RADII_KM } from '@/config/constants';
+import {
+  ANY_DISTANCE,
+  HOSPITAL_TYPES,
+  HOSPITAL_TYPE_LABEL,
+  SEARCH_RADII_KM,
+} from '@/config/constants';
 import { cn } from '@/lib/utils';
 
 /** URL-driven controls for the hospital locator. */
@@ -148,6 +153,7 @@ export function HospitalFilters() {
                 Within {r} km
               </option>
             ))}
+            <option value={ANY_DISTANCE}>Any distance</option>
           </Select>
         )}
       </div>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Field';
 import { cn } from '@/lib/utils';
 import {
+  ANY_DISTANCE,
   DEFAULT_RADIUS_KM,
   SEARCH_RADII_KM,
   SORT_OPTIONS,
@@ -199,6 +200,7 @@ export function DoctorFilters() {
                     Within {r} km
                   </option>
                 ))}
+                <option value={ANY_DISTANCE}>Any distance — nearest first</option>
               </Select>
             </label>
           )}

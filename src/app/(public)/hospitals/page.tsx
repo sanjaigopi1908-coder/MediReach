@@ -9,6 +9,7 @@ import { HospitalCard } from '@/components/domain/HospitalCard';
 import { HospitalFilters } from '@/components/domain/HospitalFilters';
 import { searchHospitals } from '@/services/hospital.service';
 import { hospitalSearchParamsSchema } from '@/lib/validation/schemas';
+import { ANY_DISTANCE, DEFAULT_RADIUS_KM, NEAREST_FALLBACK_COUNT } from '@/config/constants';
 import { pluralise } from '@/lib/utils';
 
 export const metadata: Metadata = {
@@ -33,14 +34,33 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
   const params = hospitalSearchParamsSchema.parse(raw);
   const hasOrigin = params.lat !== undefined && params.lng !== undefined;
 
-  const hospitals = await searchHospitals({
+  const bounded = hasOrigin && params.radius !== ANY_DISTANCE;
+  const radiusKm = params.radius === ANY_DISTANCE ? null : (params.radius ?? DEFAULT_RADIUS_KM);
+
+  const criteria = {
     q: params.q,
     lat: params.lat,
     lng: params.lng,
-    radiusKm: params.radius,
     types: params.types,
     emergencyOnly: params.emergency,
-  });
+  };
+
+  const hospitals = await searchHospitals({ ...criteria, radiusKm });
+
+  /*
+   * Same reasoning as the doctor directory: an empty radius search is a dead
+   * end, so offer the nearest few instead, clearly labelled as further away
+   * than asked for. The emergency filter is carried through unchanged — a
+   * hospital whose emergency department is unverified must not surface here
+   * just because it happens to be close.
+   */
+  const nearest =
+    bounded && hospitals.length === 0
+      ? (await searchHospitals({ ...criteria, radiusKm: null })).slice(
+          0,
+          NEAREST_FALLBACK_COUNT,
+        )
+      : [];
 
   return (
     <>
@@ -48,7 +68,8 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
         {hospitals.length > 0 ? (
           <>
             <strong className="text-ink">{pluralise(hospitals.length, 'hospital')}</strong>
-            {hasOrigin ? ` within ${params.radius ?? 10} km` : ''}
+            {bounded ? ` within ${radiusKm} km` : ''}
+            {hasOrigin && !bounded ? ', nearest first' : ''}
           </>
         ) : (
           'No matching hospitals'
@@ -69,13 +90,33 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
         </Alert>
       )}
 
-      {hospitals.length === 0 ? (
+      {hospitals.length === 0 && nearest.length > 0 ? (
+        <section aria-labelledby="nearest-hospitals">
+          <Alert
+            tone="info"
+            title={`No hospitals within ${radiusKm} km of your location`}
+            className="mb-5"
+          >
+            These are the closest on record. Every distance is measured from where you are.
+          </Alert>
+
+          <h2 id="nearest-hospitals" className="mb-3 text-lg font-bold text-ink">
+            Nearest hospitals
+          </h2>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {nearest.map((h) => (
+              <HospitalCard key={h.id} hospital={h} />
+            ))}
+          </div>
+        </section>
+      ) : hospitals.length === 0 ? (
         <EmptyState
           icon={<SearchX className="size-6" aria-hidden />}
           title="No hospitals found"
           description={
             hasOrigin
-              ? 'Try a wider radius, or clear the type filters.'
+              ? 'No hospital matches these filters at any distance. Try clearing the type filters.'
               : 'Share your location or search for a hospital or city by name.'
           }
         />

@@ -115,6 +115,17 @@ export type SearchRadiusKm = (typeof SEARCH_RADII_KM)[number];
 
 export const DEFAULT_RADIUS_KM: SearchRadiusKm = 10;
 
+/**
+ * The radius value meaning "no distance limit": rank by real distance but
+ * exclude nobody. Spelled rather than encoded as 0 or a very large number, so
+ * a hand-edited query string cannot land on it by accident.
+ */
+export const ANY_DISTANCE = 'any';
+export type SearchRadius = SearchRadiusKm | typeof ANY_DISTANCE;
+
+/** How many doctors to show when a bounded search found none nearby. */
+export const NEAREST_FALLBACK_COUNT = 6;
+
 export const SORT_OPTIONS = [
   { value: 'distance', label: 'Nearest first' },
   { value: 'rating', label: 'Highest rated' },

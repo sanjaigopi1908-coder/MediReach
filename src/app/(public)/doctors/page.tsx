@@ -9,7 +9,13 @@ import { DoctorCard, DoctorCardSkeleton } from '@/components/domain/DoctorCard';
 import { DoctorFilters, DoctorSort } from '@/components/domain/DoctorFilters';
 import { searchDoctors } from '@/services/doctor.service';
 import { doctorSearchParamsSchema } from '@/lib/validation/schemas';
-import { SPECIALTIES, PAGE_SIZE } from '@/config/constants';
+import {
+  ANY_DISTANCE,
+  DEFAULT_RADIUS_KM,
+  NEAREST_FALLBACK_COUNT,
+  PAGE_SIZE,
+  SPECIALTIES,
+} from '@/config/constants';
 import { pluralise } from '@/lib/utils';
 
 export const metadata: Metadata = {
@@ -36,17 +42,38 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
   const raw = flatten(await searchParams);
   const params = doctorSearchParamsSchema.parse(raw);
   const hasOrigin = params.lat !== undefined && params.lng !== undefined;
+
+  // A bounded search excludes by distance; an unbounded one only ranks by it.
+  const bounded = hasOrigin && params.radius !== ANY_DISTANCE;
+  const radiusKm = params.radius === ANY_DISTANCE ? null : (params.radius ?? DEFAULT_RADIUS_KM);
+
   const { items, total, page, hasMore } = await searchDoctors(params);
+
+  /*
+   * "Nothing within 10 km" is a true answer but a useless one — most of India
+   * is further than 10 km from any given clinic. Re-run the identical filters
+   * with no distance bound and offer the nearest few, labelled as being
+   * outside the chosen radius. The strict result is not quietly widened: the
+   * heading says what happened, and these are presented as an alternative.
+   */
+  const unbounded =
+    bounded && total === 0
+      ? await searchDoctors({ ...params, radius: ANY_DISTANCE, sort: 'distance', page: 1 })
+      : null;
+
+  const nearest = unbounded?.items.slice(0, NEAREST_FALLBACK_COUNT) ?? [];
 
   const specialtyName = params.specialty
     ? SPECIALTIES.find((s) => s.slug === params.specialty)?.name
     : undefined;
 
-  function pageHref(n: number) {
+  function hrefWith(changes: Record<string, string>) {
     const next = new URLSearchParams(raw);
-    next.set('page', String(n));
+    for (const [k, v] of Object.entries(changes)) next.set(k, v);
     return `/doctors?${next.toString()}`;
   }
+
+  const pageHref = (n: number) => hrefWith({ page: String(n) });
 
   return (
     <>
@@ -56,7 +83,8 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
             <>
               <strong className="text-ink">{pluralise(total, 'doctor')}</strong>
               {specialtyName ? ` in ${specialtyName}` : ''}
-              {hasOrigin ? ` within ${params.radius ?? 10} km` : ''}
+              {bounded ? ` within ${radiusKm} km` : ''}
+              {hasOrigin && !bounded ? ', nearest first' : ''}
             </>
           ) : (
             'No matching doctors'
@@ -72,20 +100,47 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
         are unknown, rather than guessing where they are. Say so, so an empty
         or short list is understandable.
       */}
-      {hasOrigin && (
+      {bounded && items.length > 0 && (
         <Alert tone="info" className="mb-5">
           Showing only doctors whose practice location is on record, so every distance here is
           measured rather than estimated.
         </Alert>
       )}
 
-      {items.length === 0 ? (
+      {items.length === 0 && nearest.length > 0 ? (
+        <section aria-labelledby="nearest-heading">
+          <Alert
+            tone="info"
+            title={`No doctors within ${radiusKm} km of your location`}
+            className="mb-5"
+          >
+            Every distance below is measured from where you are, so these are genuinely the
+            closest — they are just further out than the radius you chose.{' '}
+            <Link href={hrefWith({ radius: ANY_DISTANCE })} className="font-semibold underline">
+              See all {pluralise(unbounded?.total ?? nearest.length, 'doctor')} by distance
+            </Link>
+            .
+          </Alert>
+
+          <h2 id="nearest-heading" className="mb-3 text-lg font-bold text-ink">
+            Nearest doctors available
+          </h2>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {nearest.map((doctor) => (
+              <div key={doctor.doctorId} className="relative">
+                <DoctorCard doctor={doctor} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : items.length === 0 ? (
         <EmptyState
           icon={<SearchX className="size-6" aria-hidden />}
           title="No doctors matched that search"
           description={
             hasOrigin
-              ? 'Try widening the search radius, clearing a filter, or searching without a location.'
+              ? 'No doctor matches these filters at any distance. Try clearing a filter or two.'
               : 'Try a different specialty or clear some filters.'
           }
           action={

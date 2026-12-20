@@ -68,7 +68,8 @@ export interface HospitalQuery {
   q?: string;
   lat?: number;
   lng?: number;
-  radiusKm?: number;
+  /** null means "rank by distance, exclude nobody". */
+  radiusKm?: number | null;
   types?: HospitalType[];
   emergencyOnly?: boolean;
   limit?: number;
@@ -81,7 +82,7 @@ export async function searchHospitals(query: HospitalQuery): Promise<Hospital[]>
   const { data, error } = await supabase.rpc('search_hospitals_nearby', {
     p_latitude: hasOrigin ? query.lat! : null,
     p_longitude: hasOrigin ? query.lng! : null,
-    p_radius_km: hasOrigin ? (query.radiusKm ?? 10) : null,
+    p_radius_km: hasOrigin ? (query.radiusKm === undefined ? 10 : query.radiusKm) : null,
     p_query: query.q ?? null,
     p_types: query.types && query.types.length > 0 ? query.types : null,
     p_emergency_only: query.emergencyOnly ?? false,

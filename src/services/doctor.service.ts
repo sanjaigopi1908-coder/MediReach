@@ -1,6 +1,6 @@
 import 'server-only';
 import { createClient } from '@/lib/supabase/server';
-import { DEFAULT_RADIUS_KM, PAGE_SIZE } from '@/config/constants';
+import { ANY_DISTANCE, DEFAULT_RADIUS_KM, PAGE_SIZE } from '@/config/constants';
 import type { DoctorListing, Paginated, Review, Specialty } from '@/types/domain';
 import type { DoctorSearchParams } from '@/lib/validation/schemas';
 
@@ -72,10 +72,21 @@ export async function searchDoctors(
   const page = params.page ?? 1;
   const hasOrigin = params.lat !== undefined && params.lng !== undefined;
 
+  /*
+   * Three distinct cases, and conflating any two of them loses meaning:
+   * no origin at all (no distances), an origin with a radius (bounded), and
+   * an origin with ANY_DISTANCE (ranked by distance, nobody excluded). The
+   * last sends a null radius, which the database reads as "no bound".
+   */
+  const radiusKm =
+    !hasOrigin || params.radius === ANY_DISTANCE
+      ? null
+      : (params.radius ?? DEFAULT_RADIUS_KM);
+
   const { data, error } = await supabase.rpc('search_doctors_nearby', {
     p_latitude: hasOrigin ? params.lat! : null,
     p_longitude: hasOrigin ? params.lng! : null,
-    p_radius_km: hasOrigin ? (params.radius ?? DEFAULT_RADIUS_KM) : null,
+    p_radius_km: radiusKm,
     p_specialty_slug: params.specialty ?? null,
     p_query: params.q ?? null,
     p_max_fee: params.maxFee ?? null,
