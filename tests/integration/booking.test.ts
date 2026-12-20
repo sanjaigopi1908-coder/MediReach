@@ -20,13 +20,17 @@ describe.skipIf(!hasTestDatabase)('Appointment booking', () => {
   let patientA: Awaited<ReturnType<typeof createUser>>;
   let patientB: Awaited<ReturnType<typeof createUser>>;
   let doctor: Awaited<ReturnType<typeof createUser>>;
+  let verifier: Awaited<ReturnType<typeof createUser>>;
   let slotStart: string;
 
   beforeAll(async () => {
     patientA = await createUser(testEmail('book-a'), 'patient', 'Booking Patient A');
     patientB = await createUser(testEmail('book-b'), 'patient', 'Booking Patient B');
     doctor = await createUser(testEmail('book-doc'), 'doctor', 'Dr Booking');
-    created.push(patientA.id, patientB.id, doctor.id);
+    // doctors_verified_has_audit requires a named verifier, so the fixture
+    // needs a real administrator to stand as one.
+    verifier = await createUser(testEmail('book-admin'), 'admin', 'Booking Verifier');
+    created.push(patientA.id, patientB.id, doctor.id, verifier.id);
 
     const admin = serviceClient();
 
@@ -38,20 +42,32 @@ describe.skipIf(!hasTestDatabase)('Appointment booking', () => {
       .limit(1)
       .single();
 
-    await admin
+    // verified_at and verified_by are required by doctors_verified_has_audit
+    // (0003): a verified record with no audit trail is rejected. Omitting them
+    // made this UPDATE fail — and because the error was discarded, the doctor
+    // silently stayed 'pending', ensure_slots_for_date() returned without
+    // materialising anything, and the fixture failed much later with the
+    // uninformative "no open slots were generated".
+    const { error: verifyError } = await admin
       .from('doctors')
       .update({
         verification_status: 'verified',
+        verified_at: new Date().toISOString(),
+        verified_by: verifier.id,
         is_accepting_patients: true,
         specialty_id: specialty!.id,
         consultation_fee: 500,
       })
       .eq('id', doctor.id);
 
+    if (verifyError) {
+      throw new Error(`Fixture failed: could not verify doctor: ${verifyError.message}`);
+    }
+
     // A window covering every weekday, so the test does not depend on which
     // day it happens to run.
     for (let weekday = 0; weekday < 7; weekday++) {
-      await admin.from('doctor_availability').insert({
+      const { error: ruleError } = await admin.from('doctor_availability').insert({
         doctor_id: doctor.id,
         weekday,
         start_time: '09:00',
@@ -60,6 +76,12 @@ describe.skipIf(!hasTestDatabase)('Appointment booking', () => {
         consultation_type: 'both',
         is_active: true,
       });
+
+      if (ruleError) {
+        throw new Error(
+          `Fixture failed: could not add weekday ${weekday}: ${ruleError.message}`,
+        );
+      }
     }
 
     // Materialise tomorrow's inventory and take the first open slot.

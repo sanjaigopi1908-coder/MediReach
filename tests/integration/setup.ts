@@ -57,6 +57,44 @@ export async function createUser(
     throw new Error(`Could not create ${role} ${email}: ${error?.message}`);
   }
 
+  // handle_new_user() maps every requested role except 'doctor' to 'patient':
+  // self-assignment of the administrator role must be impossible, so a
+  // role:'admin' in user_metadata is deliberately ignored. A test
+  // administrator has to be promoted explicitly through the service client,
+  // exactly as scripts/seed-demo-accounts.mjs does.
+  //
+  // Without this an "administrator" fixture is really a patient, and every
+  // administrator RPC correctly refuses it with 42501 — which looks like a
+  // broken privilege check but is the privilege check working.
+  if (role === 'admin') {
+    const { error: promoteError } = await admin
+      .from('profiles')
+      .update({ role: 'admin' })
+      .eq('id', data.user.id);
+
+    if (promoteError) {
+      throw new Error(`Could not promote ${email} to administrator: ${promoteError.message}`);
+    }
+  }
+
+  // handle_new_user() creates a `patients` row for a patient but no `doctors`
+  // row for a doctor — registerDoctor (auth.actions.ts) does that in the
+  // application layer. A doctor fixture that never ran that action has no
+  // doctors row, so an UPDATE against it matches zero rows and PostgREST
+  // reports success. That is what made TC-INT-RLS-05 pass vacuously: it
+  // asserted an error from a statement that touched nothing at all.
+  if (role === 'doctor') {
+    const { error: doctorError } = await admin.from('doctors').insert({
+      id: data.user.id,
+      registration_number: `TEST-${data.user.id.slice(0, 8)}`,
+      qualifications: 'TEST DATA — not a real qualification',
+    });
+
+    if (doctorError) {
+      throw new Error(`Could not create doctor record for ${email}: ${doctorError.message}`);
+    }
+  }
+
   const client = anonClient();
   const { error: signInError } = await client.auth.signInWithPassword({ email, password });
   if (signInError) {

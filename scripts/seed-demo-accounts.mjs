@@ -121,10 +121,26 @@ async function main() {
     'admin',
     '[DEMO] Administrator',
   );
-  // handle_new_user honours user_metadata.role, but an administrator is set
-  // explicitly here so the script does not depend on self-service admin
-  // registration being possible — it must not be.
-  await supabase.from('profiles').update({ role: 'admin' }).eq('id', adminId);
+  // handle_new_user deliberately does NOT honour user_metadata.role = 'admin':
+  // it maps every requested role but 'doctor' to 'patient', so that
+  // self-service administrator registration is impossible. The promotion
+  // therefore has to happen here, explicitly, through the service-role key.
+  //
+  // The error is checked. It previously was not, and the UPDATE was being
+  // refused by guard_profile_self_update with "You cannot change your own
+  // role" — so the demonstration administrator was quietly left as a patient
+  // and every administrator screen appeared to be broken. See
+  // database/migrations/0013_guard_scope_and_rating_sync.sql.
+  const { error: promoteError } = await supabase
+    .from('profiles')
+    .update({ role: 'admin' })
+    .eq('id', adminId);
+
+  if (promoteError) {
+    throw new Error(
+      `Could not promote the demonstration administrator: ${promoteError.message}`,
+    );
+  }
 
   console.log('\nDoctors:');
   for (const [index, doctor] of DOCTORS.entries()) {
@@ -138,35 +154,71 @@ async function main() {
       continue;
     }
 
-    const { error } = await supabase
+    // INSERT when the row is absent, UPDATE when it is present — and never
+    // UPSERT. Two separate database behaviours force this:
+    //
+    //   1. handle_new_user() creates a `patients` row for a patient but no
+    //      `doctors` row for a doctor; the application does that itself in
+    //      registerDoctor (auth.actions.ts). A seeded doctor never went
+    //      through that action, so a plain UPDATE matches nothing — and
+    //      PostgREST calls an UPDATE of zero rows a success, which is how
+    //      this silently left `doctors` empty.
+    //
+    //   2. guard_doctor_self_update (0008) refuses any UPDATE that changes
+    //      verification_status unless is_admin(). This script runs on the
+    //      service-role key, which bypasses row-level security but NOT
+    //      triggers, and carries no JWT — so auth.uid() is null and
+    //      is_admin() is false. The guard is correct: a doctor must not be
+    //      able to verify themselves, and holding a privileged key is not
+    //      the same as being an administrator.
+    //
+    // So verification is set once, at INSERT, where no BEFORE UPDATE trigger
+    // applies. A re-run updates the descriptive fields and leaves the
+    // verification audit trail exactly as it was.
+    const { data: existingDoctor } = await supabase
       .from('doctors')
-      .update({
-        specialty_id: specialtyId,
-        registration_number: `DEMO-${String(index + 1).padStart(5, '0')}`,
-        registration_council: 'DEMONSTRATION DATA — not a real council',
-        qualifications: doctor.quals,
-        experience_years: doctor.years,
-        consultation_fee: doctor.fee,
-        offers_video: doctor.video !== null,
-        video_consultation_fee: doctor.video,
-        bio:
-          'This is a fictional demonstration profile created for testing MediReach. ' +
-          'This person does not exist and holds no medical registration. ' +
-          'Do not contact or rely on this listing for healthcare.',
-        clinic_name: `[DEMO] ${place.city} Clinic`,
-        clinic_address: `Demonstration address, ${place.city}`,
-        city: place.city,
-        state: place.state,
-        // Real city-centre coordinates so distance search is meaningful;
-        // offset slightly per doctor so they are not all one point.
-        latitude: Number((place.lat + (index % 3) * 0.012).toFixed(6)),
-        longitude: Number((place.lng + (index % 2) * 0.014).toFixed(6)),
-        languages: doctor.langs,
-        verification_status: 'verified',
-        verified_at: new Date().toISOString(),
-        is_accepting_patients: true,
-      })
-      .eq('id', id);
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+
+    const doctorFields = {
+      specialty_id: specialtyId,
+      registration_number: `DEMO-${String(index + 1).padStart(5, '0')}`,
+      registration_council: 'DEMONSTRATION DATA — not a real council',
+      qualifications: doctor.quals,
+      experience_years: doctor.years,
+      consultation_fee: doctor.fee,
+      offers_video: doctor.video !== null,
+      video_consultation_fee: doctor.video,
+      bio:
+        'This is a fictional demonstration profile created for testing MediReach. ' +
+        'This person does not exist and holds no medical registration. ' +
+        'Do not contact or rely on this listing for healthcare.',
+      clinic_name: `[DEMO] ${place.city} Clinic`,
+      clinic_address: `Demonstration address, ${place.city}`,
+      city: place.city,
+      state: place.state,
+      // Real city-centre coordinates so distance search is meaningful;
+      // offset slightly per doctor so they are not all one point.
+      latitude: Number((place.lat + (index % 3) * 0.012).toFixed(6)),
+      longitude: Number((place.lng + (index % 2) * 0.014).toFixed(6)),
+      languages: doctor.langs,
+      is_accepting_patients: true,
+    };
+
+    const { error } = existingDoctor
+      ? await supabase.from('doctors').update(doctorFields).eq('id', id)
+      : await supabase.from('doctors').insert({
+          id,
+          ...doctorFields,
+          verification_status: 'verified',
+          // doctors_verified_has_audit (0003) requires BOTH verified_at and
+          // verified_by on a verified record: a verification naming no
+          // verifier is not an audit trail. The demonstration administrator
+          // seeded above stands as the verifier for demonstration doctors.
+          verified_at: new Date().toISOString(),
+          verified_by: adminId,
+        });
 
     if (error) {
       console.warn(`    ! ${email}: ${error.message}`);
@@ -174,9 +226,29 @@ async function main() {
     }
 
     // Mon-Sat 09:00-17:00 with a lunch break.
-    for (let weekday = 1; weekday <= 6; weekday++) {
-      await supabase.from('doctor_availability').upsert(
-        {
+    //
+    // Replace rather than upsert. doctor_availability has no unique
+    // constraint on (doctor_id, weekday, start_time), so an ON CONFLICT
+    // naming those columns fails with 42P10, "no unique or exclusion
+    // constraint matching the ON CONFLICT specification". The previous
+    // version passed exactly that onConflict and never inspected the error,
+    // so every demonstration doctor ended up with zero availability rules —
+    // and therefore no generated slots and nothing bookable anywhere in the
+    // application. Errors below are reported rather than discarded.
+    const { error: clearError } = await supabase
+      .from('doctor_availability')
+      .delete()
+      .eq('doctor_id', id);
+
+    if (clearError) {
+      console.warn(`    ! ${email}: clearing availability: ${clearError.message}`);
+      continue;
+    }
+
+    const { error: availabilityError } = await supabase
+      .from('doctor_availability')
+      .insert(
+        [1, 2, 3, 4, 5, 6].map((weekday) => ({
           doctor_id: id,
           weekday,
           start_time: '09:00',
@@ -186,9 +258,11 @@ async function main() {
           break_end_time: '14:00',
           consultation_type: doctor.video !== null ? 'both' : 'in_person',
           is_active: true,
-        },
-        { onConflict: 'doctor_id,weekday,start_time', ignoreDuplicates: true },
+        })),
       );
+
+    if (availabilityError) {
+      console.warn(`    ! ${email}: availability: ${availabilityError.message}`);
     }
   }
 

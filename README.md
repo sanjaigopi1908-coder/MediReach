@@ -15,18 +15,46 @@ Built as an academic Software Engineering project.
 | TypeScript | `npm run typecheck` | clean |
 | ESLint | `npm run lint` | clean |
 | Unit tests | `npm run test` | 118 passing |
-| SQL grammar (PostgreSQL 18, incl. PL/pgSQL bodies) | `npm run db:check` | 329 statements parse |
+| SQL grammar (PostgreSQL 18, incl. PL/pgSQL bodies) | `npm run db:check` | 362 statements parse |
 | `.select()` columns vs. schema | `npm run db:columns` | 166 references match |
 | Production build | `npm run build` | green |
-| Integration tests | `npm run test:integration` | **not executed** — needs a database |
+| Integration tests | `npm run test:integration` | **20 passing** against a live database |
 
 Run everything except the build and integration tests with `npm run verify`.
 
-> **Read this before trusting the table.** The integration tests have never
-> run: no Docker daemon or `psql` client was available on the machine this was
-> built on. Row-level security policies, triggers and the exclusion constraint
-> are therefore *parse-verified and reasoned about, but not executed*. See
-> [`tests/integration/README.md`](tests/integration/README.md).
+### What executing the integration suite changed
+
+The suite had never run: no Docker daemon and no `psql` client were available
+where this was built, so row-level security, the triggers and the exclusion
+constraint were *parse-verified and reasoned about, but not executed*. It has
+now been run against a hosted Supabase project — see
+[`SETUP-HOSTED.md`](SETUP-HOSTED.md) — and it found six defects that parsing
+and reasoning had both missed. Every one was a silent failure; not one raised
+an error a user or a log would have surfaced.
+
+| # | Defect | Fixed in |
+|---|---|---|
+| 1 | `starts_at::date` in an index expression — `timestamptz::date` is STABLE, so the migration simply would not apply | `0004` |
+| 2 | No table privileges for `anon`/`authenticated`/`service_role`: the schema assumed it would be applied as `supabase_admin`, but every direct connection is `postgres`, whose default ACL grants no DML. Every API call returned `42501` | `0011` |
+| 3 | `guard_profile_self_update` refused the authentication service's own `email_verified` sync, so **every sign-up failed** with `Database error creating new user` | `0012` |
+| 4 | **No administrator could ever exist.** Self-registration as admin is deliberately impossible, and every promotion path — including the one this README documented — was refused by the same guard. Verification, moderation and statistics were unreachable | `0013` |
+| 5 | `refresh_doctor_rating` ran as the caller, so `rating_average` and `rating_count` could never update | `0013` |
+| 6 | **The public doctor directory returned nothing to anyone.** `doctor_directory` and `search_doctors_nearby` both join `profiles`, which has no public read policy. Product discovery — the core of the application — was silently unavailable | `0014` |
+
+Defects 3 to 6 share one root cause: a guard or policy written as though every
+writer is a browser session, so each legitimate server-side writer was treated
+as a user escalating their own privileges. `0013` states the rule those guards
+should have followed and applies it in one place.
+
+Fixing 6 deliberately did **not** add a public read policy to `profiles`: that
+would publish every verified doctor's e-mail and phone number. The curated
+view is the access boundary instead. See the file for the reasoning.
+
+Three further silent failures lived in the tooling rather than the schema —
+a specialty slug that matched nothing, an `UPDATE` of a row that is never
+created by the trigger, and an `ON CONFLICT` naming a constraint that does not
+exist — each reported as success because no caller checked the error. The
+seed script and the integration fixtures now check every one.
 
 ---
 

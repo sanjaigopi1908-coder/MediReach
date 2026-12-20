@@ -7,19 +7,36 @@ and the concurrency behaviour of `book_appointment()`.
 
 ## Status in this repository
 
-**They have not been executed.** No Docker daemon or `psql` client was
-available on the machine this project was built on, so no database could be
-started. The suite below is written and will run, but every claim it makes is
-currently *unverified*.
+**They have been executed: 20 passing.** They were run against a hosted
+Supabase project, since no Docker daemon or `psql` client is available here —
+[`SETUP-HOSTED.md`](../../SETUP-HOSTED.md) has the procedure.
 
-This is recorded here rather than quietly omitted, because "the tests exist"
-and "the tests passed" are different statements and only the first is true.
+Running them was worth it. The suite found six schema defects that parsing and
+careful reading had both missed, including one that made every sign-up fail,
+one that made an administrator account impossible to create, and one that left
+the public doctor directory empty for every visitor. The README's status
+section lists all six. Each was a silent failure.
 
-What *has* been verified without a database:
+Two of the suite's own tests were also passing vacuously and are now real:
+
+- **TC-INT-RLS-05** asserted that a doctor cannot verify themselves, but the
+  fixture never created a `doctors` row — `handle_new_user()` creates one for
+  a patient, not a doctor, because `registerDoctor` does that in the
+  application. The UPDATE therefore matched zero rows, which PostgREST reports
+  as success, so the test passed without exercising the guard at all.
+- **TC-INT-AUTH-03/05** created an "administrator" by passing
+  `role: 'admin'` in user metadata, which `handle_new_user()` deliberately
+  ignores — self-assignment of the administrator role must be impossible. The
+  fixture was a patient, and the RPCs refused it correctly. `createUser` now
+  promotes through the service client, as the seed script does.
+
+A test that cannot fail is worse than a missing one, because it is believed.
+
+What was verified without a database, and still is:
 
 | Check | Command | Result |
 |---|---|---|
-| SQL syntax + PL/pgSQL bodies, via the real PostgreSQL 18 grammar | `npm run db:check` | 329 statements parse |
+| SQL syntax + PL/pgSQL bodies, via the real PostgreSQL 18 grammar | `npm run db:check` | 362 statements parse |
 | Every column named in a `.select()` exists | `npm run db:columns` | 166 references match |
 | Pure algorithm behaviour | `npm run test` | 118 tests pass |
 

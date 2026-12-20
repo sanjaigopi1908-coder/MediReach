@@ -129,8 +129,23 @@ create index if not exists availability_slots_lookup_idx
   on public.availability_slots (doctor_id, starts_at)
   where status = 'open';
 
-create index if not exists availability_slots_date_idx
-  on public.availability_slots (doctor_id, (starts_at::date));
+-- There is deliberately NO index on (doctor_id, (starts_at::date)) here.
+--
+-- Two reasons, either sufficient:
+--   1. `timestamptz::date` is STABLE, not IMMUTABLE — the calendar date a
+--      given instant falls on depends on the session TimeZone. PostgreSQL
+--      rejects it in an index expression outright ("functions in index
+--      expression must be marked IMMUTABLE").
+--   2. Even made immutable with `AT TIME ZONE 'UTC'`, nothing would use it.
+--      Day-at-a-time lookups in availability.service.ts are a half-open
+--      timestamptz range — `starts_at >= day_start AND starts_at < day_end` —
+--      which availability_slots_doctor_start_key (doctor_id, starts_at)
+--      already serves as a range scan. An index on a date expression cannot
+--      serve a range predicate on the underlying column.
+--
+-- Pinning the cast to UTC would also be quietly wrong: the service computes
+-- day boundaries in local time, so a UTC-truncated index would disagree with
+-- the query it was supposed to accelerate.
 
 drop trigger if exists availability_slots_set_updated_at on public.availability_slots;
 create trigger availability_slots_set_updated_at

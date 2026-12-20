@@ -134,10 +134,21 @@ async function main() {
       await client.query('begin');
 
       if (STORAGE_FILES.has(file)) {
+        // A failed SET ROLE aborts the enclosing transaction, which would make
+        // every later statement fail with "current transaction is aborted"
+        // and hide the real cause. The savepoint keeps the attempt optional.
+        //
+        // On a stock hosted project this attempt fails and is not needed:
+        // supabase_storage_admin memberships are superuser-only, but Supabase
+        // grants `postgres` enough privilege on storage.objects to create
+        // policies anyway, despite the table being owned elsewhere.
+        await client.query('savepoint storage_role');
         try {
           await client.query('set local role supabase_storage_admin');
+          await client.query('release savepoint storage_role');
           console.log('        (running as supabase_storage_admin)');
         } catch {
+          await client.query('rollback to savepoint storage_role');
           console.log('        (storage admin role unavailable; using session role)');
         }
       }
