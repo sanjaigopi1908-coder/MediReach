@@ -1,9 +1,11 @@
-import { AlertTriangle, Clock, MapPin, Navigation, Phone } from 'lucide-react';
+import { AlertTriangle, Clock, MapPin, Phone } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Rating } from '@/components/ui/Rating';
+import { GetThere } from '@/components/domain/GetThere';
 import { formatDistance } from '@/lib/utils';
 import { HOSPITAL_TYPE_LABEL } from '@/config/constants';
-import type { Hospital } from '@/types/domain';
+import type { TravelEstimate } from '@/lib/algorithms/travel-time';
+import type { Coordinates, Hospital } from '@/types/domain';
 
 /**
  * Hospital result card.
@@ -12,8 +14,17 @@ import type { Hospital } from '@/types/domain';
  * claims an emergency department we have not confirmed gets a muted,
  * explicitly-hedged line instead — never a badge someone in crisis might act on.
  */
-export function HospitalCard({ hospital }: { hospital: Hospital }) {
-  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${hospital.latitude},${hospital.longitude}`;
+export function HospitalCard({
+  hospital,
+  origin,
+  travel,
+}: {
+  hospital: Hospital;
+  /** The patient's position, when they shared it. Enables pickup prefill. */
+  origin?: Coordinates;
+  /** Resolved on the server so the card itself stays synchronous. */
+  travel?: TravelEstimate | null;
+}) {
 
   return (
     <article className="rounded-xl border border-hairline bg-white p-5 transition-all duration-150 hover:border-brand-200 hover:shadow-[0_8px_24px_rgba(14,23,38,0.08)]">
@@ -83,26 +94,31 @@ export function HospitalCard({ hospital }: { hospital: Hospital }) {
           <span className="text-sm text-ink-muted">Not rated</span>
         )}
 
-        <div className="flex gap-2">
-          {hospital.phone && (
-            <a
-              href={`tel:${hospital.phone}`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline px-3 text-sm font-semibold text-ink hover:bg-brand-50"
-            >
-              <Phone className="size-4" aria-hidden />
-              Call
-            </a>
-          )}
+        {hospital.phone && (
           <a
-            href={directionsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700"
+            href={`tel:${hospital.phone}`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline px-3 text-sm font-semibold text-ink hover:bg-brand-50"
           >
-            <Navigation className="size-4" aria-hidden />
-            Directions
+            <Phone className="size-4" aria-hidden />
+            Call
           </a>
-        </div>
+        )}
+      </div>
+
+      {/*
+        Directions and ride hand-off. Replaces the former single Directions
+        link: the same route is still one tap away, with travel time beside it
+        and the ride options folded away behind a deliberate second tap.
+      */}
+      <div className="mt-3 border-t border-hairline pt-3">
+        <GetThere
+          variant="inline"
+          heading="Getting there"
+          destination={{ latitude: hospital.latitude, longitude: hospital.longitude }}
+          destinationName={`${hospital.name}, ${hospital.addressLine}, ${hospital.city}`}
+          pickup={origin}
+          estimate={travel}
+        />
       </div>
     </article>
   );

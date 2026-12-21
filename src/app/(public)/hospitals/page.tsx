@@ -8,6 +8,7 @@ import { LoadingBlock } from '@/components/ui/Spinner';
 import { HospitalCard } from '@/components/domain/HospitalCard';
 import { HospitalFilters } from '@/components/domain/HospitalFilters';
 import { searchHospitals } from '@/services/hospital.service';
+import { getTravelEstimates } from '@/services/transport.service';
 import { hospitalSearchParamsSchema } from '@/lib/validation/schemas';
 import { ANY_DISTANCE, DEFAULT_RADIUS_KM, NEAREST_FALLBACK_COUNT } from '@/config/constants';
 import { pluralise } from '@/lib/utils';
@@ -62,6 +63,20 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
         )
       : [];
 
+  /*
+   * Travel times for the cards we are about to render, resolved here so each
+   * card stays a synchronous component.
+   *
+   * Only the shortlist is asked about. The database has already narrowed by
+   * bounding box and ALGORITHM 1 has ranked what survived, so this asks about
+   * results a human will actually see rather than the whole table -- which is
+   * what keeps the Routes API bill proportional to use. With no Maps key
+   * configured it never leaves the process at all and ALGORITHM 8 answers.
+   */
+  const origin = hasOrigin ? { latitude: params.lat!, longitude: params.lng! } : undefined;
+  const shown = hospitals.length > 0 ? hospitals : nearest;
+  const travel = origin ? await getTravelEstimates(origin, shown) : null;
+
   return (
     <>
       <p className="mb-4 text-sm text-ink-soft" aria-live="polite">
@@ -106,7 +121,12 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
 
           <div className="grid gap-4 md:grid-cols-2">
             {nearest.map((h) => (
-              <HospitalCard key={h.id} hospital={h} />
+              <HospitalCard
+                key={h.id}
+                hospital={h}
+                origin={origin}
+                travel={travel?.get(h) ?? null}
+              />
             ))}
           </div>
         </section>
@@ -123,7 +143,12 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {hospitals.map((h) => (
-            <HospitalCard key={h.id} hospital={h} />
+            <HospitalCard
+              key={h.id}
+              hospital={h}
+              origin={origin}
+              travel={travel?.get(h) ?? null}
+            />
           ))}
         </div>
       )}

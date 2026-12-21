@@ -9,6 +9,9 @@ import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/Card';
 import { AppointmentCard } from '@/components/domain/AppointmentCard';
 import { PatientAppointmentActions } from '@/components/domain/AppointmentActions';
 import { getAppointment } from '@/services/appointment.service';
+import { getTravelEstimate } from '@/services/transport.service';
+import { GetThere } from '@/components/domain/GetThere';
+import { getPatientLocation } from '@/services/patient.service';
 import { requireRole } from '@/lib/auth/session';
 import { EMERGENCY_NUMBER } from '@/config/constants';
 
@@ -37,6 +40,24 @@ async function Detail({
   // RLS already restricts the read to participants; a non-participant simply
   // gets no row, which arrives here as null and renders as "not found".
   if (!appointment || appointment.patientId !== user.userId) notFound();
+
+  /*
+   * Routing inputs, resolved only when they can actually be used: the visit
+   * is confirmed, it is in person, and the doctor's clinic has coordinates.
+   * Anything short of that and no Routes API call is made at all.
+   */
+  const clinic =
+    appointment.status === 'confirmed' &&
+    appointment.consultationType === 'in_person' &&
+    appointment.doctorLatitude !== null &&
+    appointment.doctorLongitude !== null
+      ? { latitude: appointment.doctorLatitude, longitude: appointment.doctorLongitude }
+      : null;
+
+  const patientLocation = clinic ? await getPatientLocation(user.userId) : null;
+  const travel = clinic && patientLocation
+    ? await getTravelEstimate(patientLocation, clinic)
+    : null;
 
   return (
     <>
@@ -78,10 +99,36 @@ async function Detail({
               </CardHeader>
               <CardBody className="text-sm text-ink-soft">
                 <p className="font-semibold text-ink">{appointment.doctorClinic}</p>
+                {appointment.doctorClinicAddress && (
+                  <p className="mt-1">{appointment.doctorClinicAddress}</p>
+                )}
                 <p className="mt-2">
                   Arrive about 10 minutes early. Bring any previous prescriptions, reports or
                   scans relevant to your visit.
                 </p>
+
+                {/*
+                  Routing appears only once the appointment is CONFIRMED and
+                  only for an in-person visit. Offering a route to a pending
+                  slot would invite someone to travel to an appointment the
+                  doctor has not accepted yet.
+                */}
+                {clinic && (
+                  <div className="mt-4 border-t border-hairline pt-4">
+                    <GetThere
+                      variant="inline"
+                      heading="Getting to the clinic"
+                      destination={clinic}
+                      destinationName={
+                        appointment.doctorClinicAddress
+                          ? `${appointment.doctorClinic}, ${appointment.doctorClinicAddress}`
+                          : appointment.doctorClinic
+                      }
+                      pickup={patientLocation ?? undefined}
+                      estimate={travel}
+                    />
+                  </div>
+                )}
               </CardBody>
             </Card>
           )}

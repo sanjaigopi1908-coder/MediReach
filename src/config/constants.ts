@@ -174,6 +174,25 @@ export const HOSPITAL_TYPE_LABEL: Record<HospitalType, string> = {
 export const EMERGENCY_NUMBER = '112';
 
 /**
+ * Shown wherever a ride-hailing option appears, without exception.
+ *
+ * Uber, Ola and Rapido send an ordinary taxi: no paramedic, no oxygen, no
+ * defibrillator and no priority in traffic. Someone having a heart attack who
+ * books a cab instead of calling ${EMERGENCY_NUMBER} loses the treatment that
+ * begins the moment an ambulance arrives, and that delay is measured in lives.
+ *
+ * So the transport feature is for reaching booked care and for urgent
+ * problems that are not life-threatening. It is never an alternative to the
+ * emergency number, and no surface may render a ride option without carrying
+ * this warning beside it.
+ */
+export const EMERGENCY_TRANSPORT_WARNING =
+  `A taxi is not an ambulance. For chest pain, trouble breathing, stroke signs, severe bleeding or any life-threatening emergency, call ${EMERGENCY_NUMBER} instead — an ambulance brings treatment to you and does not wait in traffic.`;
+
+/** Minutes allowed for parking, finding the department and checking in. */
+export const ARRIVAL_BUFFER_MINUTES = 15;
+
+/**
  * Symptom keywords that must trigger an immediate "call emergency services"
  * interstitial rather than any booking or consultation flow.
  * MediReach does not diagnose - this is a routing safeguard only.

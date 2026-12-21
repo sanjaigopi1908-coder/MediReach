@@ -21,7 +21,7 @@ const DETAIL_SELECT = `
   fee_amount, payment_status, rescheduled_from_id,
   confirmed_at, completed_at, cancelled_at, created_at, updated_at,
   doctor:doctors!appointments_doctor_id_fkey (
-    clinic_name,
+    clinic_name, clinic_address, latitude, longitude,
     profile:profiles!doctors_id_fkey ( full_name, avatar_url ),
     specialty:specialties ( name )
   ),
@@ -56,6 +56,9 @@ interface JoinedRow {
   updated_at: string;
   doctor: {
     clinic_name: string | null;
+    clinic_address: string | null;
+    latitude: number | null;
+    longitude: number | null;
     profile: { full_name: string; avatar_url: string | null } | null;
     specialty: { name: string } | null;
   } | null;
@@ -90,6 +93,9 @@ function toDetail(row: JoinedRow): AppointmentDetail {
     doctorAvatarUrl: row.doctor?.profile?.avatar_url ?? null,
     doctorSpecialty: row.doctor?.specialty?.name ?? null,
     doctorClinic: row.doctor?.clinic_name ?? null,
+    doctorClinicAddress: row.doctor?.clinic_address ?? null,
+    doctorLatitude: row.doctor?.latitude ?? null,
+    doctorLongitude: row.doctor?.longitude ?? null,
     patientName: row.patient?.profile?.full_name ?? 'Patient',
     patientAvatarUrl: row.patient?.profile?.avatar_url ?? null,
     patientPhone: row.patient?.profile?.phone ?? null,

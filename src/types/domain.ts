@@ -253,6 +253,10 @@ export interface AppointmentDetail extends Appointment {
   doctorAvatarUrl: string | null;
   doctorSpecialty: string | null;
   doctorClinic: string | null;
+  /** Clinic location, for routing a patient to an in-person appointment. */
+  doctorClinicAddress: string | null;
+  doctorLatitude: number | null;
+  doctorLongitude: number | null;
   patientName: string;
   patientAvatarUrl: string | null;
   patientPhone: string | null;
