@@ -18,7 +18,10 @@
     "seed:demo": "node scripts/seed-demo-accounts.mjs",
     "db:push": "node scripts/db-push.mjs",
     "db:push:seed": "node scripts/db-push.mjs --seed",
-    "setup:hosted": "node scripts/setup-hosted.mjs"
+    "setup:hosted": "node scripts/setup-hosted.mjs",
+    "deploy": "node scripts/deploy-firebase.mjs",
+    "deploy:dry": "node scripts/deploy-firebase.mjs --dry-run",
+    "deploy:host": "node scripts/deploy-firebase.mjs --host-only"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",

@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
 
+  // Cloud Run runs the app from `.next/standalone/server.js`, so the build has
+  // to emit that self-contained bundle rather than assume `next start` over an
+  // installed node_modules tree. It also keeps the container image small.
+  output: 'standalone',
+
   // Avatars and credential documents are served from Supabase Storage.
   images: {
     remotePatterns: [

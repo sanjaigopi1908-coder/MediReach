@@ -1,0 +1,38 @@
+# Build context exclusions.
+#
+# The .env rules matter most. `next build` copies any .env/.env.production it
+# loads into the standalone output, so anything left here can end up in a
+# published image layer.
+#
+#   .env.local        EXCLUDED - holds the service-role key. Secrets reach the
+#                     app as Cloud Run environment variables instead.
+#   .env.production   KEPT     - generated per deploy by deploy-firebase.mjs,
+#                     and holds NEXT_PUBLIC_* values only. The build needs it,
+#                     because Next inlines those into the browser bundle.
+.env
+.env.local
+.env.*.local
+!.env.production
+
+node_modules
+.next
+out
+build
+coverage
+
+.git
+.gitignore
+
+tests
+documentation
+scripts
+database
+
+Dockerfile
+.dockerignore
+.firebaserc
+firebase.json
+*.md
+*.tsbuildinfo
+.DS_Store
+npm-debug.log*

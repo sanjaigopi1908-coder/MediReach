@@ -1,0 +1,20 @@
+# What `gcloud run deploy --source .` uploads to Cloud Build.
+#
+# This file exists mainly to stop the fallback: with no .gcloudignore, gcloud
+# uses .gitignore, whose blanket `.env*` rule would strip .env.production and
+# silently build the app with no Supabase URL in the browser bundle.
+.gcloudignore
+.git
+.gitignore
+
+.env
+.env.local
+.env.*.local
+!.env.production
+
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
