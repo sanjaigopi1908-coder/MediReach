@@ -342,6 +342,19 @@ function websiteOf(tags) {
   }
 }
 
+/*
+ * Fields a refresh must NEVER write back.
+ *
+ *   emergency_verified  A human phoned the hospital and confirmed it. The
+ *                       importer always carries `false`, so leaving this in
+ *                       would silently un-verify an emergency department on
+ *                       the next run — the single most dangerous thing this
+ *                       script could do.
+ *   is_active           An admin published a record the classifier was unsure
+ *                       about, or hid one that turned out to be wrong.
+ */
+const PRESERVE = ['emergency_verified', 'emergency_verified_source', 'is_active'];
+
 const PINCODE = /^[1-9][0-9]{5}$/;
 
 function toRow(el, { state, city, classification }) {
@@ -437,6 +450,20 @@ async function main() {
   console.log(`    hidden for review   : ${rows.filter((r) => !r.is_active).length}`);
 
   if (DRY_RUN) {
+    /*
+     * Spell out what a refresh of an existing row would and would not touch.
+     * The preserved set is the safety-critical part of this script, and it is
+     * not something anyone should have to read the source to confirm.
+     */
+    const sample = rows[0] ?? {};
+    const wouldWrite = Object.keys(sample).filter(
+      (k) => k !== 'source_ref' && !PRESERVE.includes(k),
+    );
+    console.log('\n  On re-import, an existing hospital would have these refreshed:');
+    console.log(`    ${wouldWrite.join(', ')}`);
+    console.log('  and these left exactly as they are:');
+    console.log(`    source_ref (match key), ${PRESERVE.join(', ')}`);
+
     console.log('\n  --- first 10 ---');
     for (const r of rows.slice(0, 10)) {
       console.log(
@@ -501,13 +528,28 @@ async function main() {
    * them.
    */
   let refreshed = 0;
+  /*
+   * Fields a refresh must never write back: see PRESERVE at module scope.
+   *
+   *   emergency_verified  A human phoned the hospital and confirmed it. The
+   *                       importer always carries `false`, so leaving it in
+   *                       would silently un-verify an emergency department on
+   *                       the next run -- the single most dangerous thing this
+   *                       script could do.
+   *   is_active           An admin published a record the classifier was
+   *                       unsure about, or hid one that turned out wrong.
+   *   source_ref          The match key itself.
+   */
   for (const row of toUpdate) {
-    const { source_ref, is_active, ...fields } = row;
+    const fields = { ...row };
+    delete fields.source_ref;
+    for (const key of PRESERVE) delete fields[key];
+
     const { error } = await supabase
       .from('hospitals')
       .update(fields)
-      .eq('source_ref', source_ref);
-    if (error) fail(`Update failed for ${source_ref}: ${error.message}`);
+      .eq('source_ref', row.source_ref);
+    if (error) fail(`Update failed for ${row.source_ref}: ${error.message}`);
     refreshed += 1;
     if (refreshed % 25 === 0 || refreshed === toUpdate.length) {
       process.stdout.write(`\r  Refreshed ${refreshed}/${toUpdate.length}`);
