@@ -63,6 +63,17 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
 
   const nearest = unbounded?.items.slice(0, NEAREST_FALLBACK_COUNT) ?? [];
 
+  /*
+   * "No results" and "nothing to search" are different messages. A completely
+   * unfiltered query that still returns nothing means the directory itself is
+   * empty, which is the expected state while doctors are being onboarded.
+   */
+  const noDoctorsAtAll =
+    total === 0 &&
+    (unbounded?.total ?? 0) === 0 &&
+    !params.q &&
+    !params.specialty;
+
   const specialtyName = params.specialty
     ? SPECIALTIES.find((s) => s.slug === params.specialty)?.name
     : undefined;
@@ -137,11 +148,22 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
       ) : items.length === 0 ? (
         <EmptyState
           icon={<SearchX className="size-6" aria-hidden />}
-          title="No doctors matched that search"
+          /*
+           * Two different empty states, because they mean different things to
+           * the reader. A search that filtered everything out is the user's to
+           * fix. A directory with no doctors in it at all is ours, and saying
+           * "no doctors matched that search" there would be misleading -- there
+           * was nothing to match. While doctors are still being onboarded the
+           * second case is the common one, so it says so plainly and points at
+           * the part of the app that does work.
+           */
+          title={noDoctorsAtAll ? 'No doctors listed yet' : 'No doctors matched that search'}
           description={
-            hasOrigin
-              ? 'No doctor matches these filters at any distance. Try clearing a filter or two.'
-              : 'Try a different specialty or clear some filters.'
+            noDoctorsAtAll
+              ? 'We are signing up doctors in your area now. Hospital listings below are live already, and doctors will appear here as they join.'
+              : hasOrigin
+                ? 'No doctor matches these filters at any distance. Try clearing a filter or two.'
+                : 'Try a different specialty or clear some filters.'
           }
           action={
             <Link href="/doctors" className="text-sm font-semibold text-brand-700 hover:underline">

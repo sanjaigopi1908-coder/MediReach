@@ -1,0 +1,416 @@
+#!/usr/bin/env node
+/**
+ * Import real hospitals from OpenStreetMap into public.hospitals.
+ *
+ * WHY OPENSTREETMAP AND NOT GOOGLE PLACES
+ *   Google's Maps Platform terms let you cache latitude and longitude for 30
+ *   days and nothing else: names, addresses and ratings carry no caching
+ *   exception and must be fetched fresh on each use. A hospital directory
+ *   stored in our own database is exactly what that forbids. OpenStreetMap is
+ *   ODbL, which permits commercial use and storage provided the data is
+ *   credited — so the import is lawful and the interface carries the credit.
+ *
+ * WHAT IT WILL NOT DO
+ *   It never sets emergency_verified. OSM has an `emergency=yes` tag, but that
+ *   is a volunteer's assertion and this project's rule is that an unconfirmed
+ *   emergency department must not reach a patient in crisis as a badge. Every
+ *   imported row lands unverified and is promoted by a human who phoned the
+ *   hospital, via the admin screen.
+ *
+ * Usage (PowerShell, from the project root):
+ *   node scripts/import-hospitals.mjs --area Chennai --dry-run
+ *   node scripts/import-hospitals.mjs --area Chennai
+ *
+ * Flags:
+ *   --area <name>   Administrative area to import. Default: Chennai.
+ *   --state <name>  State written to each row. Default: Tamil Nadu.
+ *   --limit <n>     Stop after n hospitals. Useful for a first look.
+ *   --dry-run       Print what would change; write nothing.
+ *   --include-weak  Keep records the quality filter would reject.
+ *
+ * Re-running is safe: rows are matched on source_ref and updated in place.
+ */
+
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createClient } from '@supabase/supabase-js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const argv = process.argv.slice(2);
+const flag = (name, fallback = undefined) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : fallback;
+};
+const has = (name) => argv.includes(`--${name}`);
+
+const AREA = flag('area', 'Chennai');
+const STATE = flag('state', 'Tamil Nadu');
+const LIMIT = Number(flag('limit', '0')) || 0;
+const DRY_RUN = has('dry-run');
+const INCLUDE_WEAK = has('include-weak');
+
+/*
+ * Mirrors, tried in order. The main instance answers 502 under load for a
+ * city-sized query often enough that a single endpoint is not dependable,
+ * and an import that dies halfway through a recruitment demo is worse than
+ * a slightly slower one.
+ */
+const OVERPASS_MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+
+const fail = (msg) => {
+  console.error(`\n  ${msg}\n`);
+  process.exit(1);
+};
+
+/* -------------------------------------------------------------------------- */
+/* Environment                                                                */
+/* -------------------------------------------------------------------------- */
+
+async function readEnvLocal() {
+  let text;
+  try {
+    text = await readFile(path.join(root, '.env.local'), 'utf8');
+  } catch {
+    fail('.env.local not found. Run `npm run setup:hosted` first.');
+  }
+  const env = {};
+  for (const line of text.split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue;
+    const i = t.indexOf('=');
+    if (i < 1) continue;
+    let v = t.slice(i + 1).trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    env[t.slice(0, i).trim()] = v;
+  }
+  return env;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Fetch                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Both tagging schemes are queried. OSM has an older `amenity=hospital` and a
+ * newer `healthcare=hospital`, and real data uses a mixture of the two, so
+ * asking for only one silently loses a large share of the facilities.
+ */
+function overpassQuery(area) {
+  return `
+[out:json][timeout:180];
+area["name:en"="${area}"]["boundary"="administrative"]->.a;
+(
+  node["amenity"="hospital"](area.a);
+  way["amenity"="hospital"](area.a);
+  relation["amenity"="hospital"](area.a);
+  node["healthcare"="hospital"](area.a);
+  way["healthcare"="hospital"](area.a);
+  relation["healthcare"="hospital"](area.a);
+);
+out center tags;`.trim();
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function fetchFromOverpass(area) {
+  const body = new URLSearchParams({ data: overpassQuery(area) });
+  const problems = [];
+
+  for (const endpoint of OVERPASS_MIRRORS) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            // Overpass answers 406 without one. A generic client name,
+            // deliberately: no personal address belongs in an outbound header.
+            'User-Agent': 'MediReach-HospitalImport/1.0',
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body,
+        });
+
+        if (response.ok) {
+          const payload = await response.json();
+          const host = new URL(endpoint).host;
+          console.log(`  Source: ${host}`);
+          return Array.isArray(payload.elements) ? payload.elements : [];
+        }
+
+        problems.push(`${new URL(endpoint).host} -> HTTP ${response.status}`);
+        // 429 and 504 mean "busy", so back off before trying again.
+        if (attempt === 1) await sleep(4000);
+      } catch (error) {
+        problems.push(`${new URL(endpoint).host} -> ${error?.message ?? 'network error'}`);
+        if (attempt === 1) await sleep(4000);
+      }
+    }
+  }
+
+  fail(`Every Overpass mirror failed:\n    ${problems.join('\n    ')}\n\n  These are free community servers. Wait a few minutes and retry.`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Quality filter                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * OSM tags things as hospitals that are not hospitals.
+ *
+ * The Chennai extract carries neighbourhood names — "Kasimedu", "Kalaignar
+ * Karunanidhi Nagar" — tagged amenity=hospital. Publishing those as
+ * healthcare facilities would be worse than publishing nothing.
+ *
+ * NOTHING IS DISCARDED
+ *   A first attempt at this dropped the doubtful ones, and it threw out
+ *   Sankara Nethralaya — one of the best-known eye hospitals in the country —
+ *   along with a Tamil-script name and several real research foundations. Any
+ *   name-based rule will keep making that mistake, because a hospital is not
+ *   obliged to have "hospital" in its name.
+ *
+ *   So classification decides VISIBILITY, not inclusion. Everything is
+ *   imported. Confident records go live; uncertain ones arrive with
+ *   is_active = false, which hides them from the locator and leaves them in
+ *   the admin screen for a human to approve with the existing activate
+ *   control. A missed hospital is then a click away rather than lost, and a
+ *   residential street never reaches a patient.
+ */
+
+/**
+ * Facility words across the scripts and naming traditions actually present in
+ * Tamil Nadu — English, Tamil, and the Sanskrit-derived forms ("nethralaya"
+ * for an eye hospital, "vaidya sala" for an ayurvedic one) that an
+ * English-only list silently drops.
+ */
+const FACILITY_WORDS = new RegExp(
+  [
+    // Long, distinctive stems: safe to match anywhere in the name.
+    'hospit', 'hospiyal', 'clini', 'medic', 'health', 'nursing', 'maternity',
+    'centre', 'center', 'institute', 'foundation', 'dispensary', 'surgic',
+    'ortho', 'dental', 'nethral', 'cancer', 'cardiac', 'neuro', 'urolog',
+    'ayurved', 'siddha', 'homoeo', 'homeo', 'vaidya', 'speciality',
+    'specialty', 'polyclinic', 'diagnost', 'infirmary', 'sanator',
+    'memorial', 'mission', 'trust',
+    /*
+     * Short tokens, anchored on BOTH sides. Without the leading boundary
+     * these collide inside ordinary words, and the collisions are not
+     * hypothetical: 'unani' matched "Kar(unani)dhi" and published a
+     * residential neighbourhood as a hospital, while 'ent\\b' matched the tail
+     * of "differ(ent)".
+     */
+    '\\bunani\\b', '\\bent\\b', '\\bcure\\b', '\\bcare\\b', '\\bscan\\b',
+    '\\beye\\b', '\\bskin\\b', '\\bchild\\b', '\\bphc\\b', '\\bchc\\b',
+    '\\besi\\b', '\\blab\\b', '\\baid post\\b',
+    // Tamil: hospital, medical, clinic.
+    'மருத்துவமனை', 'மருத்துவ', 'கிளினிக்', 'ஆஸ்பத்திரி',
+  ].join('|'),
+  'i',
+);
+
+/** Names that are places, not facilities. Checked before the facility words. */
+const PLACE_WORDS = /\b(nagar|colony|street|road|layout|extension|puram|pettai|medu|kuppam|village|taluk|ward)\b/i;
+
+/**
+ * 'confident' goes live; 'uncertain' is imported hidden for review.
+ */
+function classify(tags) {
+  const name = (tags.name ?? '').trim();
+  if (name.length < 3) return 'uncertain';
+
+  const facility = FACILITY_WORDS.test(name);
+  const placeOnly = PLACE_WORDS.test(name) && !facility;
+  if (placeOnly) return 'uncertain';
+  if (facility) return 'confident';
+
+  /*
+   * No facility word, but a record carrying real contact detail is very
+   * unlikely to be a neighbourhood polygon — somebody has maintained it.
+   * Two independent signals, so a lone stray tag is not enough.
+   */
+  const corroborating =
+    Number(Boolean(tags.phone || tags['contact:phone'])) +
+    Number(Boolean(tags.operator)) +
+    Number(Boolean(tags['addr:street'])) +
+    Number(Boolean(tags.website || tags['contact:website'])) +
+    Number(Boolean(tags.emergency)) +
+    Number(Boolean(tags['healthcare:speciality'])) +
+    Number(Boolean(tags.beds));
+
+  return corroborating >= 2 ? 'confident' : 'uncertain';
+}
+
+/* -------------------------------------------------------------------------- */
+/* Mapping                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function coordsOf(el) {
+  if (Number.isFinite(el.lat) && Number.isFinite(el.lon)) return { lat: el.lat, lng: el.lon };
+  if (el.center && Number.isFinite(el.center.lat)) return { lat: el.center.lat, lng: el.center.lon };
+  return null;
+}
+
+/** Maps OSM tagging onto the hospital_type enum. */
+function hospitalType(tags) {
+  const name = (tags.name ?? '').toLowerCase();
+  const operator = (tags['operator:type'] ?? '').toLowerCase();
+  if (operator === 'government' || operator === 'public') return 'government';
+  if (/government|govt|district|municipal|corporation|esi\b|railway/.test(name)) return 'government';
+  if (/clinic|dispensary|poly/.test(name)) return 'clinic';
+  if (/nursing/.test(name)) return 'nursing_home';
+  if (/multispeciality|multi-speciality|multispecialty/.test(name)) return 'multi_specialty';
+  return 'private';
+}
+
+function addressOf(tags) {
+  const parts = [
+    tags['addr:housenumber'],
+    tags['addr:street'],
+    tags['addr:suburb'] ?? tags['addr:neighbourhood'],
+  ].filter(Boolean);
+  if (parts.length > 0) return parts.join(', ');
+  // Honest placeholder: better than inventing a street we do not have.
+  return tags['addr:full'] ?? 'Address not recorded';
+}
+
+function phoneOf(tags) {
+  const raw = tags.phone ?? tags['contact:phone'] ?? null;
+  if (!raw) return null;
+  const first = raw.split(';')[0].trim();
+  return first.length > 0 ? first.slice(0, 32) : null;
+}
+
+const PINCODE = /^[1-9][0-9]{5}$/;
+
+function toRow(el, { state, city, classification }) {
+  const tags = el.tags ?? {};
+  const c = coordsOf(el);
+  if (!c) return null;
+
+  const pincode = (tags['addr:postcode'] ?? '').trim();
+
+  return {
+    source: 'osm',
+    source_ref: `osm:${el.type}/${el.id}`,
+    name: tags.name.trim().slice(0, 200),
+    type: hospitalType(tags),
+    address_line: addressOf(tags).slice(0, 300),
+    city: (tags['addr:city'] ?? city).slice(0, 100),
+    state,
+    pincode: PINCODE.test(pincode) ? pincode : null,
+    phone: phoneOf(tags),
+    website: (tags.website ?? tags['contact:website'] ?? null)?.slice(0, 300) ?? null,
+    latitude: c.lat,
+    longitude: c.lng,
+
+    // The OSM tag is recorded as a CLAIM only. `emergency_verified` stays
+    // false, so the locator's emergency filter keeps ignoring these until a
+    // human confirms each one against a citable source.
+    has_emergency: tags.emergency === 'yes',
+    emergency_verified: false,
+
+    operating_hours: tags.opening_hours ?? null,
+
+    // Real facility, so no demonstration badge.
+    is_demo_record: false,
+
+    /*
+     * Uncertain records are imported but hidden. They show up in the admin
+     * hospital screen, where the existing activate control publishes them
+     * after a human has looked. Nothing is lost; nothing doubtful is shown.
+     */
+    is_active: classification === 'confident',
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Main                                                                       */
+/* -------------------------------------------------------------------------- */
+
+async function main() {
+  const env = await readEnvLocal();
+  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url) fail('NEXT_PUBLIC_SUPABASE_URL is missing from .env.local.');
+  if (!key && !DRY_RUN) fail('SUPABASE_SERVICE_ROLE_KEY is missing from .env.local.');
+
+  console.log(`\n  Importing hospitals for ${AREA}, ${STATE}${DRY_RUN ? '  (DRY RUN)' : ''}\n`);
+
+  const elements = await fetchFromOverpass(AREA);
+  console.log(`  Overpass returned ${elements.length} elements`);
+
+  const named = elements.filter((el) => el.tags?.name && coordsOf(el));
+  console.log(`  ${named.length} have both a name and coordinates`);
+
+  const classified = named.map((el) => ({
+    el,
+    classification: INCLUDE_WEAK ? 'confident' : classify(el.tags),
+  }));
+
+  const confident = classified.filter((c) => c.classification === 'confident');
+  const uncertain = classified.filter((c) => c.classification === 'uncertain');
+  console.log(`  ${confident.length} go live, ${uncertain.length} imported hidden for review`);
+
+  if (uncertain.length > 0) {
+    console.log('\n  Hidden pending review (no facility word, little corroborating detail):');
+    for (const { el } of uncertain.slice(0, 12)) console.log(`    - ${el.tags.name}`);
+    if (uncertain.length > 12) console.log(`    ... and ${uncertain.length - 12} more`);
+    console.log('  These ARE imported. Activate the real ones in Admin > Hospitals.');
+  }
+
+  const rows = classified
+    .map(({ el, classification }) => toRow(el, { state: STATE, city: AREA, classification }))
+    .filter(Boolean)
+    .slice(0, LIMIT > 0 ? LIMIT : undefined);
+
+  const withPhone = rows.filter((r) => r.phone).length;
+  const withPin = rows.filter((r) => r.pincode).length;
+  const claimEmergency = rows.filter((r) => r.has_emergency).length;
+
+  console.log(`\n  Prepared ${rows.length} rows`);
+  console.log(`    with a phone number : ${withPhone}`);
+  console.log(`    with a pincode      : ${withPin}`);
+  console.log(`    claiming emergency  : ${claimEmergency}  (all land UNVERIFIED)`);
+  console.log(`    live immediately    : ${rows.filter((r) => r.is_active).length}`);
+  console.log(`    hidden for review   : ${rows.filter((r) => !r.is_active).length}`);
+
+  if (DRY_RUN) {
+    console.log('\n  --- first 10 ---');
+    for (const r of rows.slice(0, 10)) {
+      console.log(
+        `    ${r.is_active ? 'LIVE  ' : 'hidden'}  ${r.name}  [${r.type}]`,
+      );
+    }
+    console.log('\n  Dry run complete. Nothing was written.\n');
+    return;
+  }
+
+  const supabase = createClient(url, key, { auth: { persistSession: false } });
+
+  // onConflict on source_ref is what makes re-running an update rather than a
+  // second copy of every hospital. See migration 0018.
+  let written = 0;
+  const CHUNK = 100;
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const slice = rows.slice(i, i + CHUNK);
+    const { error } = await supabase
+      .from('hospitals')
+      .upsert(slice, { onConflict: 'source_ref', ignoreDuplicates: false });
+    if (error) fail(`Upsert failed at row ${i}: ${error.message}`);
+    written += slice.length;
+    process.stdout.write(`\r  Written ${written}/${rows.length}`);
+  }
+
+  console.log(`\n\n  Done. ${written} hospitals imported or updated.`);
+  console.log('  Every one is UNVERIFIED for emergency care — confirm each by phone');
+  console.log('  in the admin screen before the emergency filter will show it.\n');
+}
+
+main().catch((e) => fail(e?.message ?? String(e)));

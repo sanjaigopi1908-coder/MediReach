@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { Building2, SearchX } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { Alert } from '@/components/ui/Alert';
@@ -180,6 +181,33 @@ export default function HospitalsPage({ searchParams }: { searchParams: SearchPa
         <Suspense fallback={<LoadingBlock label="Finding hospitals…" />}>
           <Results searchParams={searchParams} />
         </Suspense>
+
+        {/*
+          Not a courtesy — a licence condition. Imported hospital records come
+          from OpenStreetMap under the ODbL, which permits commercial use and
+          storage provided the source is credited. Removing this line would
+          put the import out of compliance, so it stays wherever those records
+          are shown.
+        */}
+        <footer className="mt-10 border-t border-hairline pt-4">
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Hospital locations and details are contributed by volunteers and sourced in part from{' '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-ink-soft underline underline-offset-2 hover:text-brand-700"
+            >
+              OpenStreetMap
+            </a>{' '}
+            contributors, available under the Open Database Licence. Details can be out of date or
+            incomplete — phone ahead before travelling, and see our{' '}
+            <Link href="/terms" className="font-semibold text-ink-soft underline underline-offset-2 hover:text-brand-700">
+              terms
+            </Link>
+            .
+          </p>
+        </footer>
       </Container>
     </div>
   );
