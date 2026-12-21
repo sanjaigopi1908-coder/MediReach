@@ -257,15 +257,29 @@ function coordsOf(el) {
   return null;
 }
 
-/** Maps OSM tagging onto the hospital_type enum. */
+/**
+ * Maps OSM tagging onto the hospital_type enum.
+ *
+ * The enum has exactly four values -- government, private, clinic,
+ * multispecialty (migration 0001). Anything outside that set is rejected by
+ * Postgres, so this returns one of those four and nothing else. An earlier
+ * version invented 'nursing_home' and 'multi_specialty', and the insert
+ * failed on the first row.
+ */
 function hospitalType(tags) {
   const name = (tags.name ?? '').toLowerCase();
   const operator = (tags['operator:type'] ?? '').toLowerCase();
+
   if (operator === 'government' || operator === 'public') return 'government';
-  if (/government|govt|district|municipal|corporation|esi\b|railway/.test(name)) return 'government';
-  if (/clinic|dispensary|poly/.test(name)) return 'clinic';
-  if (/nursing/.test(name)) return 'nursing_home';
-  if (/multispeciality|multi-speciality|multispecialty/.test(name)) return 'multi_specialty';
+  if (/government|govt|district|municipal|corporation|\besi\b|railway|primary health/.test(name)) {
+    return 'government';
+  }
+  if (/multispeciality|multi-speciality|multispecialty|multi speciality/.test(name)) {
+    return 'multispecialty';
+  }
+  // Nursing homes have no enum value of their own; 'clinic' is the closest
+  // honest fit, and nearer the truth than calling one a private hospital.
+  if (/clinic|dispensary|polyclinic|nursing/.test(name)) return 'clinic';
   return 'private';
 }
 
@@ -280,11 +294,52 @@ function addressOf(tags) {
   return tags['addr:full'] ?? 'Address not recorded';
 }
 
+/**
+ * A phone number the database will actually accept, or null.
+ *
+ * hospitals_phone_format requires ^\\+?[0-9 ()-]{8,20}$. OSM numbers are typed
+ * by volunteers and routinely carry several numbers separated by ';' or ',',
+ * extensions ("x204"), slashes, and non-breaking spaces -- all of which the
+ * constraint rejects, and one bad row fails the whole batch.
+ *
+ * So the first number is taken, normalised to the permitted character set,
+ * and then CHECKED against the same pattern the database uses. Anything that
+ * still does not match becomes null: an absent phone number is a small loss,
+ * a failed import is a large one, and a mangled number is worse than both
+ * when somebody dials it in an emergency.
+ */
+const PHONE_OK = /^\+?[0-9 ()-]{8,20}$/;
+
 function phoneOf(tags) {
   const raw = tags.phone ?? tags['contact:phone'] ?? null;
   if (!raw) return null;
-  const first = raw.split(';')[0].trim();
-  return first.length > 0 ? first.slice(0, 32) : null;
+
+  const first = String(raw).split(/[;,/]/)[0];
+
+  const cleaned = first
+    .replace(/\u00a0/g, ' ')      // non-breaking space
+    .replace(/[\u2010-\u2015]/g, '-') // typographic dashes
+    .replace(/[^\d+() -]/g, '')   // drop extensions and stray letters
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return PHONE_OK.test(cleaned) ? cleaned : null;
+}
+
+/** Only a well-formed http(s) URL; OSM carries bare hostnames and junk. */
+function websiteOf(tags) {
+  const raw = tags.website ?? tags['contact:website'] ?? null;
+  if (!raw) return null;
+  const first = String(raw).split(/[;,\s]/)[0].trim();
+  if (!first) return null;
+  const withScheme = /^https?:\/\//i.test(first) ? first : `https://${first}`;
+  try {
+    const u = new URL(withScheme);
+    if (!u.hostname.includes('.')) return null;
+    return u.toString().slice(0, 300);
+  } catch {
+    return null;
+  }
 }
 
 const PINCODE = /^[1-9][0-9]{5}$/;
@@ -306,7 +361,7 @@ function toRow(el, { state, city, classification }) {
     state,
     pincode: PINCODE.test(pincode) ? pincode : null,
     phone: phoneOf(tags),
-    website: (tags.website ?? tags['contact:website'] ?? null)?.slice(0, 300) ?? null,
+    website: websiteOf(tags),
     latitude: c.lat,
     longitude: c.lng,
 
@@ -394,21 +449,73 @@ async function main() {
 
   const supabase = createClient(url, key, { auth: { persistSession: false } });
 
-  // onConflict on source_ref is what makes re-running an update rather than a
-  // second copy of every hospital. See migration 0018.
-  let written = 0;
-  const CHUNK = 100;
-  for (let i = 0; i < rows.length; i += CHUNK) {
-    const slice = rows.slice(i, i + CHUNK);
-    const { error } = await supabase
+  /*
+   * Split into inserts and updates by hand rather than using PostgREST's
+   * upsert.
+   *
+   * Migration 0018 makes hospitals_source_ref_key a PARTIAL unique index
+   * ("where source_ref is not null"), so that the many hand-entered rows with
+   * a null source_ref do not collide with one another. Postgres will not use a
+   * partial index for ON CONFLICT unless the statement repeats the predicate,
+   * and PostgREST offers no way to send one -- hence "no unique or exclusion
+   * constraint matching the ON CONFLICT specification".
+   *
+   * The index still does its job: it is what makes a duplicate source_ref
+   * impossible at the database level. Only the conflict-resolution shortcut is
+   * unavailable, so the work is done explicitly here.
+   */
+  const refs = rows.map((r) => r.source_ref);
+  const existing = new Set();
+
+  const LOOKUP_CHUNK = 200;
+  for (let i = 0; i < refs.length; i += LOOKUP_CHUNK) {
+    const { data, error } = await supabase
       .from('hospitals')
-      .upsert(slice, { onConflict: 'source_ref', ignoreDuplicates: false });
-    if (error) fail(`Upsert failed at row ${i}: ${error.message}`);
-    written += slice.length;
-    process.stdout.write(`\r  Written ${written}/${rows.length}`);
+      .select('source_ref')
+      .in('source_ref', refs.slice(i, i + LOOKUP_CHUNK));
+    if (error) fail(`Lookup failed: ${error.message}`);
+    for (const row of data ?? []) existing.add(row.source_ref);
   }
 
-  console.log(`\n\n  Done. ${written} hospitals imported or updated.`);
+  const toInsert = rows.filter((r) => !existing.has(r.source_ref));
+  const toUpdate = rows.filter((r) => existing.has(r.source_ref));
+  console.log(`\n  ${toInsert.length} new, ${toUpdate.length} already present (will refresh)`);
+
+  let written = 0;
+  const CHUNK = 100;
+
+  for (let i = 0; i < toInsert.length; i += CHUNK) {
+    const slice = toInsert.slice(i, i + CHUNK);
+    const { error } = await supabase.from('hospitals').insert(slice);
+    if (error) fail(`Insert failed at row ${i}: ${error.message}`);
+    written += slice.length;
+    process.stdout.write(`\r  Inserted ${written}/${toInsert.length}`);
+  }
+  if (toInsert.length > 0) process.stdout.write('\n');
+
+  /*
+   * Updates deliberately do NOT touch emergency_verified, its source, or
+   * is_active. Those three carry human decisions -- a phone call that
+   * confirmed an emergency department, or an admin who published a record the
+   * importer was unsure about. Re-running a refresh must not quietly undo
+   * them.
+   */
+  let refreshed = 0;
+  for (const row of toUpdate) {
+    const { source_ref, is_active, ...fields } = row;
+    const { error } = await supabase
+      .from('hospitals')
+      .update(fields)
+      .eq('source_ref', source_ref);
+    if (error) fail(`Update failed for ${source_ref}: ${error.message}`);
+    refreshed += 1;
+    if (refreshed % 25 === 0 || refreshed === toUpdate.length) {
+      process.stdout.write(`\r  Refreshed ${refreshed}/${toUpdate.length}`);
+    }
+  }
+  if (toUpdate.length > 0) process.stdout.write('\n');
+
+  console.log(`\n  Done. ${written} inserted, ${refreshed} refreshed.`);
   console.log('  Every one is UNVERIFIED for emergency care — confirm each by phone');
   console.log('  in the admin screen before the emergency filter will show it.\n');
 }
