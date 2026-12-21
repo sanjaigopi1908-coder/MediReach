@@ -189,14 +189,22 @@ in neither the client bundle nor the standalone output.
 so nothing can hang past a point Hosting would abandon anyway. Long operations
 need a background job, not a longer request.
 
-**Streaming is unverified end-to-end.** The container does stream — a PPR route
-returns `Transfer-Encoding: chunked`, confirmed locally. Whether Hosting's CDN
-preserves that chunking through the rewrite is not documented either way. If it
-buffers, PPR still renders correctly; per the Next.js docs a non-streaming
-platform means responses are *"buffered and sent as a whole, which still works
-but loses the streaming performance benefit."* So this is a performance
-question, not a correctness one. Compare first-byte timing on `/hospitals`
-against Cloud Run's own `*.run.app` URL to see whether it is actually happening.
+**Hosting buffers the response — measured, not guessed.** The container
+streams: the direct Cloud Run URL returns `Transfer-Encoding: chunked` on
+`/hospitals`. The same route through `medireach-a2e71.web.app` comes back with
+`Content-Length: 118277` and no chunking, so Hosting's CDN collects the whole
+response before sending it.
+
+PPR still renders correctly — the page is complete and returns 200. What is lost
+is the progressive paint: per the Next.js docs, without streaming responses are
+"buffered and sent as a whole, which still works but loses the streaming
+performance benefit." So this is a performance ceiling, not a bug, and it is the
+price of the `web.app` domain.
+
+If progressive rendering matters more than the domain, the direct Cloud Run URL
+streams properly and can take a custom domain of its own. Firebase App Hosting
+also serves Next.js from Cloud Run behind its own CDN, though on `*.hosted.app`
+and with an adapter that does not yet list Next 16.
 
 **Ingress must stay `all`.** Firebase rewrites to Cloud Run fail with
 `403 Forbidden` if ingress is set to internal. The script sets `all`
