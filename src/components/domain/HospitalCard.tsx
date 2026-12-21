@@ -2,7 +2,7 @@ import { AlertTriangle, Clock, MapPin, Phone } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Rating } from '@/components/ui/Rating';
 import { GetThere } from '@/components/domain/GetThere';
-import { formatDistance } from '@/lib/utils';
+import { formatDistance, formatHospitalAddress } from '@/lib/utils';
 import { HOSPITAL_TYPE_LABEL } from '@/config/constants';
 import type { TravelEstimate } from '@/lib/algorithms/travel-time';
 import type { Coordinates, Hospital } from '@/types/domain';
@@ -51,8 +51,7 @@ export function HospitalCard({
       <address className="mt-3 flex items-start gap-2 text-sm not-italic text-ink-soft">
         <MapPin className="mt-0.5 size-4 shrink-0 text-ink-muted" aria-hidden />
         <span>
-          {hospital.addressLine}, {hospital.city}, {hospital.state}
-          {hospital.pincode ? ` ${hospital.pincode}` : ''}
+          {formatHospitalAddress(hospital)}
         </span>
       </address>
 

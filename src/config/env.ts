@@ -20,6 +20,28 @@ const publicSchema = z.object({
   NEXT_PUBLIC_VIDEO_PROVIDER: z.enum(['demo', 'daily', 'agora']).default('demo'),
   NEXT_PUBLIC_RAZORPAY_KEY_ID: z.string().optional().default(''),
   NEXT_PUBLIC_STUN_URLS: z.string().optional().default('stun:stun.l.google.com:19302'),
+
+  /*
+   * Map tiles.
+   *
+   * The default points at openstreetmap.org, which is correct for development
+   * and wrong for a promoted product: the OSM Tile Usage Policy states that
+   * "distributing an app that uses tiles from openstreetmap.org is forbidden
+   * without prior permission". Their service is donated, not a CDN.
+   *
+   * Before real traffic arrives, set these to a provider with a quota —
+   * MapTiler and Carto both have free tiers that cover a project this size.
+   * The attribution string travels with the URL because every provider
+   * requires its own, and shipping the wrong credit is its own breach.
+   */
+  NEXT_PUBLIC_MAP_TILE_URL: z
+    .string()
+    .optional()
+    .default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+  NEXT_PUBLIC_MAP_TILE_ATTRIBUTION: z
+    .string()
+    .optional()
+    .default('&copy; OpenStreetMap contributors'),
 });
 
 type PublicEnv = z.infer<typeof publicSchema>;
@@ -36,6 +58,8 @@ const rawPublic = {
   NEXT_PUBLIC_VIDEO_PROVIDER: process.env.NEXT_PUBLIC_VIDEO_PROVIDER,
   NEXT_PUBLIC_RAZORPAY_KEY_ID: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
   NEXT_PUBLIC_STUN_URLS: process.env.NEXT_PUBLIC_STUN_URLS,
+  NEXT_PUBLIC_MAP_TILE_URL: process.env.NEXT_PUBLIC_MAP_TILE_URL,
+  NEXT_PUBLIC_MAP_TILE_ATTRIBUTION: process.env.NEXT_PUBLIC_MAP_TILE_ATTRIBUTION,
 };
 
 const parsed = publicSchema.safeParse(rawPublic);
@@ -75,12 +99,22 @@ const placeholders: PublicEnv = {
   NEXT_PUBLIC_VIDEO_PROVIDER: 'demo',
   NEXT_PUBLIC_RAZORPAY_KEY_ID: '',
   NEXT_PUBLIC_STUN_URLS: 'stun:stun.l.google.com:19302',
+  NEXT_PUBLIC_MAP_TILE_URL: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  NEXT_PUBLIC_MAP_TILE_ATTRIBUTION: '&copy; OpenStreetMap contributors',
 };
 
 export const env: PublicEnv = parsed.success ? parsed.data : placeholders;
 
 /** True when real Supabase credentials are present. */
 export const isConfigured = parsed.success;
+
+/**
+ * True when tiles come from a provider we pay or have a quota with, rather
+ * than from OSM's donated servers.
+ */
+export const hasOwnTileProvider = !env.NEXT_PUBLIC_MAP_TILE_URL.includes(
+  'tile.openstreetmap.org',
+);
 
 /** True when a Google Maps browser key is configured. */
 export const hasGoogleMaps = env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY.length > 0;

@@ -6,7 +6,7 @@ import { Container } from '@/components/ui/Container';
 import { Alert } from '@/components/ui/Alert';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingBlock } from '@/components/ui/Spinner';
-import { HospitalCard } from '@/components/domain/HospitalCard';
+import { HospitalResults } from '@/components/domain/HospitalResults';
 import { HospitalFilters } from '@/components/domain/HospitalFilters';
 import { searchHospitals } from '@/services/hospital.service';
 import { getTravelEstimates } from '@/services/transport.service';
@@ -76,7 +76,15 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
    */
   const origin = hasOrigin ? { latitude: params.lat!, longitude: params.lng! } : undefined;
   const shown = hospitals.length > 0 ? hospitals : nearest;
-  const travel = origin ? await getTravelEstimates(origin, shown) : null;
+  const travelMap = origin ? await getTravelEstimates(origin, shown) : null;
+
+  /*
+   * A Map is not serialisable across the server/client boundary, so the
+   * estimates are handed over keyed by hospital id.
+   */
+  const travel = travelMap
+    ? Object.fromEntries([...travelMap].map(([h, t]) => [h.id, t]))
+    : undefined;
 
   return (
     <>
@@ -120,16 +128,7 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
             Nearest hospitals
           </h2>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            {nearest.map((h) => (
-              <HospitalCard
-                key={h.id}
-                hospital={h}
-                origin={origin}
-                travel={travel?.get(h) ?? null}
-              />
-            ))}
-          </div>
+          <HospitalResults hospitals={nearest} origin={origin} travel={travel} />
         </section>
       ) : hospitals.length === 0 ? (
         <EmptyState
@@ -142,16 +141,7 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {hospitals.map((h) => (
-            <HospitalCard
-              key={h.id}
-              hospital={h}
-              origin={origin}
-              travel={travel?.get(h) ?? null}
-            />
-          ))}
-        </div>
+        <HospitalResults hospitals={hospitals} origin={origin} travel={travel} />
       )}
     </>
   );
