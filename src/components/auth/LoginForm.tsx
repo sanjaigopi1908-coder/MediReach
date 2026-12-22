@@ -8,6 +8,7 @@ import { signInAction, type ActionState } from '@/services/auth.actions';
 import { Field, Input, PasswordInput } from '@/components/ui/Field';
 import { Alert } from '@/components/ui/Alert';
 import { SubmitButton } from './SubmitButton';
+import { ResendConfirmation } from './ResendConfirmation';
 
 const INITIAL: ActionState = { ok: false };
 
@@ -31,10 +32,16 @@ export function LoginForm() {
       )}
 
       {state.message && (
-        <Alert tone="error" className="mt-5">
+        /*
+         * An unconfirmed address is a warning, not an error: nothing the user
+         * typed was wrong, and there is a way forward directly below.
+         */
+        <Alert tone={state.needsConfirmation ? 'warning' : 'error'} className="mt-5">
           {state.message}
         </Alert>
       )}
+
+      {state.needsConfirmation && state.email && <ResendConfirmation email={state.email} />}
 
       <form action={formAction} className="mt-6 space-y-4" noValidate>
         <input type="hidden" name="next" value={next} />

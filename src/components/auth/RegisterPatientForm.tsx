@@ -7,6 +7,7 @@ import { registerPatientAction, type ActionState } from '@/services/auth.actions
 import { Checkbox, Field, Input, PasswordInput } from '@/components/ui/Field';
 import { Alert } from '@/components/ui/Alert';
 import { SubmitButton } from './SubmitButton';
+import { ResendConfirmation } from './ResendConfirmation';
 
 const INITIAL: ActionState = { ok: false };
 
@@ -22,6 +23,12 @@ export function RegisterPatientForm() {
         <Alert tone="success" className="mt-5">
           {state.message}
         </Alert>
+
+        {/* The link can fail to arrive — a mail quota, a typo, a spam filter.
+            Offer a second one here rather than leaving a dead end that looks
+            like a rejected password at the next sign-in attempt. */}
+        {state.needsConfirmation && state.email && <ResendConfirmation email={state.email} />}
+
         <p className="mt-6 text-sm text-ink-soft">
           Already confirmed?{' '}
           <Link href="/login" className="font-semibold text-brand-700 hover:text-brand-800">

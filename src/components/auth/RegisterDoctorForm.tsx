@@ -7,6 +7,7 @@ import { registerDoctorAction, type ActionState } from '@/services/auth.actions'
 import { Checkbox, Field, Input, PasswordInput, Select, Textarea } from '@/components/ui/Field';
 import { Alert } from '@/components/ui/Alert';
 import { SubmitButton } from './SubmitButton';
+import { ResendConfirmation } from './ResendConfirmation';
 import { SPECIALTIES } from '@/config/constants';
 
 const INITIAL: ActionState = { ok: false };
@@ -32,6 +33,12 @@ export function RegisterDoctorForm() {
         <Alert tone="success" className="mt-5">
           {state.message}
         </Alert>
+
+        {/* The professional details are saved by this point, so a confirmation
+            link that never arrives costs the whole registration — the address
+            is taken and the form cannot be filled in again. */}
+        {state.needsConfirmation && state.email && <ResendConfirmation email={state.email} />}
+
         <p className="mt-6 text-sm text-ink-soft">
           <Link href="/login" className="font-semibold text-brand-700 hover:text-brand-800">
             Go to sign in

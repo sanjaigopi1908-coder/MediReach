@@ -61,9 +61,42 @@ node scripts/db-push.mjs --dry-run
 
 Authentication → Sign In / Providers → Email → switch **Confirm email** off.
 
-Without this, registering through the UI leaves you on a "check your inbox"
-screen. The seeded accounts in step 5 are pre-confirmed and work regardless, so
-this only matters if you want to register a fresh account yourself.
+**This step is not optional if anyone will register through the UI.** It is the
+single most common reason a fresh patient account cannot be created or signed
+into, so it is worth being precise about what goes wrong when it is skipped.
+
+With **Confirm email** on and no custom SMTP configured, every sign-up has to
+send a message through Supabase's shared mail service. That service:
+
+* allows only a couple of messages an hour across the whole project, and
+* delivers only to addresses belonging to members of the Supabase
+  organisation — mail to anyone else is accepted and dropped.
+
+So the failure arrives in two stages. While the quota lasts, registration
+succeeds and the confirmation link never arrives, leaving an account that
+exists but cannot sign in. Once the quota is spent, sign-up itself returns
+
+```
+HTTP 429  {"error_code":"over_email_send_rate_limit"}
+```
+
+and **no account is created at all**. To check which state a project is in:
+
+```powershell
+curl "$env:NEXT_PUBLIC_SUPABASE_URL/auth/v1/settings" -H "apikey: $env:NEXT_PUBLIC_SUPABASE_ANON_KEY"
+```
+
+`"mailer_autoconfirm": false` means this step has not been done.
+
+The seeded accounts in step 5 are created through the admin API with
+`email_confirm: true`, so they work either way. This step is about accounts
+registered through the form.
+
+If you would rather keep confirmation on — which is the right choice for
+anything carrying real patient data — configure a real provider under
+Authentication → Emails → SMTP Settings instead of switching it off. The
+application handles both: it tells the user which of the two happened and
+offers to resend the link.
 
 ## 5. Start it
 
@@ -135,7 +168,9 @@ What it finally proves, rather than merely asserts:
 | `must be owner of table objects` on `0010_storage.sql` | The pooler role cannot own storage policies. Paste that one file into the dashboard SQL editor, then re-run `npm run db:push:seed`. |
 | Every list is empty after login | The seed did not run. Check step 3's output for a `FAILED` line. |
 | `Invalid login credentials` on a demo account | The demo seed did not complete. Re-run `npm run seed:demo -- --confirm-remote` with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` set. |
-| Registering a new account hangs on "check your inbox" | Step 4 — e-mail confirmation is still on. |
+| Registering a new account hangs on "check your inbox", and the link never arrives | Step 4 — e-mail confirmation is still on. The address is unconfirmed, so sign-in reports it and offers a new link. |
+| Registering returns "we could not send the confirmation email … no account was created" | Step 4, and the project's hourly mail quota is now spent. Switching **Confirm email** off fixes it immediately; waiting an hour only buys two more attempts. |
+| A password you know is correct is rejected at sign-in | If the message says the address is unconfirmed, that is step 4. If it says the email and password do not match, it really is one of those two — by design, the form will not say which. |
 
 ## Deleting it afterwards
 
