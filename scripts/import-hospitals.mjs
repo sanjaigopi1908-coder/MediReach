@@ -27,6 +27,8 @@
  *   --limit <n>     Stop after n hospitals. Useful for a first look.
  *   --dry-run       Print what would change; write nothing.
  *   --include-weak  Keep records the quality filter would reject.
+ *   --clinics       Also import clinics, surgeries, physiotherapists and
+ *                   dentists, not hospitals alone.
  *
  * Re-running is safe: rows are matched on source_ref and updated in place.
  */
@@ -50,6 +52,7 @@ const STATE = flag('state', 'Tamil Nadu');
 const LIMIT = Number(flag('limit', '0')) || 0;
 const DRY_RUN = has('dry-run');
 const INCLUDE_WEAK = has('include-weak');
+const CLINICS = has('clinics');
 
 /*
  * Mirrors, tried in order. The main instance answers 502 under load for a
@@ -103,17 +106,36 @@ async function readEnvLocal() {
  * newer `healthcare=hospital`, and real data uses a mixture of the two, so
  * asking for only one silently loses a large share of the facilities.
  */
-function overpassQuery(area) {
+function overpassQuery(area, includeClinics) {
+  /*
+   * `nwr` is node+way+relation in one clause, which is what the six lines
+   * here used to spell out.
+   *
+   * CLINICS, and why they were missing
+   *   Someone searching for "physiotherapy" wants a physiotherapist, and a
+   *   physiotherapist is not an amenity=hospital. Importing only hospitals
+   *   left 412 named clinics and doctors' surgeries in Chennai — 12 of them
+   *   physiotherapy practices — invisible to every search on the site.
+   *   amenity=doctors is OSM's tag for a surgery or small practice, and
+   *   healthcare=physiotherapist is its own thing again.
+   */
+  const clinics = includeClinics
+    ? `
+  nwr["amenity"="clinic"](area.a);
+  nwr["healthcare"="clinic"](area.a);
+  nwr["amenity"="doctors"](area.a);
+  nwr["healthcare"="doctor"](area.a);
+  nwr["healthcare"="physiotherapist"](area.a);
+  nwr["healthcare"="dentist"](area.a);
+  nwr["amenity"="dentist"](area.a);`
+    : '';
+
   return `
 [out:json][timeout:180];
 area["name:en"="${area}"]["boundary"="administrative"]->.a;
 (
-  node["amenity"="hospital"](area.a);
-  way["amenity"="hospital"](area.a);
-  relation["amenity"="hospital"](area.a);
-  node["healthcare"="hospital"](area.a);
-  way["healthcare"="hospital"](area.a);
-  relation["healthcare"="hospital"](area.a);
+  nwr["amenity"="hospital"](area.a);
+  nwr["healthcare"="hospital"](area.a);${clinics}
 );
 out center tags;`.trim();
 }
@@ -121,7 +143,7 @@ out center tags;`.trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchFromOverpass(area) {
-  const body = new URLSearchParams({ data: overpassQuery(area) });
+  const body = new URLSearchParams({ data: overpassQuery(area, CLINICS) });
   const problems = [];
 
   for (const endpoint of OVERPASS_MIRRORS) {
@@ -225,10 +247,63 @@ function classify(tags) {
   const name = (tags.name ?? '').trim();
   if (name.length < 3) return 'uncertain';
 
-  const facility = FACILITY_WORDS.test(name);
-  const placeOnly = PLACE_WORDS.test(name) && !facility;
+  /*
+   * An explicit healthcare tag is the record SAYING what it is, which beats
+   * inferring it from the name. This filter exists to catch neighbourhood
+   * polygons mis-tagged amenity=hospital — and nobody tags a neighbourhood
+   * healthcare=physiotherapist.
+   *
+   * Without this, the name test decides, and "Sahar's Rehab" and "Elite
+   * Physiotherapy" carry no facility word, so both needed two corroborating
+   * tags they do not have and were dropped. Of Chennai's 12 physiotherapy
+   * practices only 15 of 412 clinics have a phone at all, so demanding
+   * corroboration would throw away most of the clinic data.
+   */
+  const healthcareTag = (tags.healthcare ?? '').toLowerCase();
+  const amenityTag = (tags.amenity ?? '').toLowerCase();
+
+  /*
+   * A SPECIFIC practice type is strong evidence on its own. Nobody labels a
+   * neighbourhood healthcare=physiotherapist; the tag takes deliberate
+   * effort and names a trade.
+   */
+  const specificPractice = [
+    'physiotherapist', 'dentist', 'psychotherapist', 'optometrist', 'midwife', 'alternative',
+  ].includes(healthcareTag) || amenityTag === 'dentist';
+
+  /*
+   * A GENERIC one is not. amenity=clinic and healthcare=hospital are exactly
+   * what a hurried mapper drops on a locality: Chennai has such nodes named
+   * "Koyambedu" and "Kasimedu", both neighbourhoods, and PLACE_WORDS cannot
+   * catch them because \bmedu\b does not match inside "Koyambedu". A first
+   * pass treated these as proof and put both live. So a generic tag is worth
+   * one corroborating point, no more, and still needs a second signal below.
+   */
+  const genericPractice =
+    ['clinic', 'doctor', 'hospital'].includes(healthcareTag) ||
+    ['clinic', 'doctors'].includes(amenityTag);
+
+  const declared = specificPractice;
+
+  /*
+   * ORDER MATTERS. The place-name veto is decided on the NAME ALONE, before
+   * `declared` is allowed to vouch for anything.
+   *
+   * Letting the tag override the veto looked right and was wrong: Chennai
+   * has nodes tagged healthcare=hospital and amenity=clinic named
+   * "Kasimedu", "Koyambedu" and "Kalaignar Karunanidhi Nagar", which are
+   * neighbourhoods. A dry run put all three live — the exact failure this
+   * filter was written for, and the one named in this file's header. They
+   * are correctly absent from the live database today.
+   *
+   * So: a place word with no facility word in the NAME is always uncertain,
+   * tag or no tag. `declared` only promotes a name that is merely
+   * unrecognised, such as "Sahar's Rehab".
+   */
+  const facilityByName = FACILITY_WORDS.test(name);
+  const placeOnly = PLACE_WORDS.test(name) && !facilityByName;
   if (placeOnly) return 'uncertain';
-  if (facility) return 'confident';
+  if (facilityByName || declared) return 'confident';
 
   /*
    * No facility word, but a record carrying real contact detail is very
@@ -236,6 +311,7 @@ function classify(tags) {
    * Two independent signals, so a lone stray tag is not enough.
    */
   const corroborating =
+    Number(genericPractice) +
     Number(Boolean(tags.phone || tags['contact:phone'])) +
     Number(Boolean(tags.operator)) +
     Number(Boolean(tags['addr:street'])) +
@@ -269,6 +345,27 @@ function coordsOf(el) {
 function hospitalType(tags) {
   const name = (tags.name ?? '').toLowerCase();
   const operator = (tags['operator:type'] ?? '').toLowerCase();
+
+  /*
+   * A clinic is a clinic whatever its name says. These tags are the record's
+   * own statement of what it is, so they beat guessing from the name below —
+   * "Sparsh Physiotherapy & Sport Injury Clinic" would land on 'clinic' by
+   * name anyway, but "Sahar's Rehab" would have been filed as a private
+   * hospital, which it is not.
+   */
+  const healthcare = (tags.healthcare ?? '').toLowerCase();
+  const amenity = (tags.amenity ?? '').toLowerCase();
+  if (
+    healthcare === 'physiotherapist' ||
+    healthcare === 'dentist' ||
+    healthcare === 'doctor' ||
+    healthcare === 'clinic' ||
+    amenity === 'clinic' ||
+    amenity === 'doctors' ||
+    amenity === 'dentist'
+  ) {
+    return 'clinic';
+  }
 
   if (operator === 'government' || operator === 'public') return 'government';
   if (/government|govt|district|municipal|corporation|\besi\b|railway|primary health/.test(name)) {
@@ -392,6 +489,21 @@ function facilitiesOf(tags) {
     const label = prettifyTag(token);
     if (label) out.add(label);
   }
+
+  /*
+   * A practice's own `healthcare` tag IS a speciality, and the single most
+   * likely thing a patient types. Without these three lines a search for
+   * "physiotherapy" finds a physiotherapist only when the word is in their
+   * name: true for 10 of Chennai's 12, and false for the other 2. Migration
+   * 0022 made `facilities` searchable precisely so this works.
+   */
+  const healthcare = (tags.healthcare ?? '').toLowerCase();
+  if (healthcare === 'physiotherapist') out.add('Physiotherapy');
+  if (healthcare === 'dentist' || tags.amenity === 'dentist') out.add('Dentistry');
+  if (healthcare === 'psychotherapist') out.add('Psychotherapy');
+  if (healthcare === 'alternative') out.add('Alternative medicine');
+  if (healthcare === 'midwife') out.add('Midwifery');
+  if (healthcare === 'optometrist') out.add('Optometry');
 
   if (tags.wheelchair === 'yes') out.add('Wheelchair accessible');
   if (tags.pharmacy === 'yes' || tags.dispensing === 'yes') out.add('Pharmacy');
