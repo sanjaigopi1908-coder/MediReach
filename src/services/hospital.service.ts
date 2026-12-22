@@ -136,6 +136,20 @@ export async function getHospital(id: string): Promise<Hospital | null> {
  * emergency, an empty list that says "call 112" is safer than a confident
  * pointer to a facility that may not have an emergency department.
  */
+/**
+ * CAUTION: returns CONFIRMED emergency departments only.
+ *
+ * emergencyOnly resolves to `h.emergency_verified` in search_hospitals_nearby,
+ * and no row has that flag set yet — 38 hospitals carry the unverified
+ * OpenStreetMap `emergency=yes` tag, 0 are confirmed. So this currently
+ * returns an empty list for every location in India.
+ *
+ * That is correct for "which hospitals can we promise have an A&E", and wrong
+ * for "what is near this patient" — using it for the latter shows an empty
+ * panel to someone in a crisis. places.actions.ts hit exactly that and now
+ * calls searchHospitals directly, letting the card state per hospital whether
+ * the emergency department is confirmed.
+ */
 export async function findEmergencyFacilities(
   lat: number,
   lng: number,

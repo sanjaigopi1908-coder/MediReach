@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AlertTriangle, Building2, Phone, Stethoscope } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
+import { EmergencyNearby } from '@/components/domain/EmergencyNearby';
 import { EMERGENCY_NUMBER } from '@/config/constants';
 
 export const metadata: Metadata = {
@@ -85,6 +86,14 @@ export default function EmergencyPage() {
             whether something is an emergency, treat it as one and call.
           </p>
         </section>
+
+        {/*
+          Below the call button and below the symptom list, in that order, for
+          the reason given in this file's header: nothing on this page may
+          compete with calling {EMERGENCY_NUMBER}. It asks for a location only
+          when pressed.
+        */}
+        <EmergencyNearby />
 
         <section className="mt-8 grid gap-4 sm:grid-cols-2" aria-labelledby="other-help">
           <h2 id="other-help" className="sr-only">
