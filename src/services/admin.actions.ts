@@ -211,6 +211,19 @@ export async function saveHospitalAction(
     operating_hours: d.operatingHours?.trim() || null,
     facilities: d.facilities ?? [],
     is_active: d.isActive,
+
+    /*
+     * Bed capacity travels with its evidence or not at all. Clearing the
+     * number clears the provenance too, so a stale source can never be left
+     * attached to a figure that is no longer there, and beds_checked_at is
+     * stamped here rather than taken from the form — "when was this checked"
+     * means when it was recorded, not when someone says it was.
+     */
+    beds_total: d.bedsTotal ?? null,
+    beds_source: d.bedsTotal === undefined ? null : d.bedsSource || 'manual',
+    beds_source_url: d.bedsTotal === undefined ? null : d.bedsSourceUrl?.trim() || null,
+    beds_quote: d.bedsTotal === undefined ? null : d.bedsQuote?.trim() || null,
+    beds_checked_at: d.bedsTotal === undefined ? null : new Date().toISOString(),
   };
 
   const query = hospitalId

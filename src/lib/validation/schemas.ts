@@ -455,7 +455,47 @@ export const hospitalSchema = z
     operatingHours: z.string().trim().max(200).optional().or(z.literal('')),
     facilities: z.array(z.string().trim()).max(30).default([]),
     isActive: z.boolean().default(true),
+
+    /*
+     * Bed capacity, and the evidence for it. An empty field means "unknown",
+     * which is a real answer here, so '' is normalised to undefined rather
+     * than failing number parsing.
+     */
+    /*
+     * .optional() belongs INSIDE the preprocess, not outside it. Outside, the
+     * preprocess turns '' into undefined and then hands that undefined to a
+     * required number, which refuses it — so every save of a hospital with no
+     * bed count, which is 626 of 628 of them, would have failed. Caught by
+     * TC-BED-02.
+     */
+    bedsTotal: z.preprocess(
+      (v) => (v === '' || v === null || v === undefined ? undefined : v),
+      z.coerce
+        .number()
+        .int('Bed capacity must be a whole number')
+        .min(1, 'Bed capacity must be at least 1')
+        .max(20000, 'That is larger than any hospital in the world — check the figure')
+        .optional(),
+    ),
+    bedsSource: z.enum(['official-website', 'govt', 'osm', 'manual']).optional().or(z.literal('')),
+    bedsSourceUrl: z
+      .string()
+      .trim()
+      .url('Enter a full URL, including https://')
+      .max(500)
+      .optional()
+      .or(z.literal('')),
+    bedsQuote: z.string().trim().max(300).optional().or(z.literal('')),
   })
+  .refine(
+    // Mirrors hospitals_beds_have_a_source: a bed count is a number patients
+    // act on, so it cannot be stored without saying where it came from.
+    (d) => d.bedsTotal === undefined || !!d.bedsSource,
+    {
+      message: 'Say where the bed count came from before recording it',
+      path: ['bedsSource'],
+    },
+  )
   .refine(
     // Mirrors hospitals_emergency_verified_has_source: an emergency department
     // cannot be marked verified without naming the source it was checked against.

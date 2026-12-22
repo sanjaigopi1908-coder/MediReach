@@ -49,3 +49,7 @@ coverage/
 
 # Firebase CLI deploy cache
 .firebase/
+
+# Review file produced by scripts/scrape-hospital-beds.mjs. Working material:
+# edit it, apply it, do not commit it.
+bed-candidates*.json

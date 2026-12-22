@@ -29,6 +29,10 @@ const BLANK = {
   operatingHours: '',
   facilities: [] as string[],
   isActive: true,
+  bedsTotal: '' as number | '',
+  bedsSource: '' as '' | 'official-website' | 'govt' | 'osm' | 'manual',
+  bedsSourceUrl: '',
+  bedsQuote: '',
 };
 
 /**
@@ -79,6 +83,11 @@ export function HospitalManager({ hospitals }: { hospitals: Hospital[] }) {
       operatingHours: hospital.operatingHours ?? '',
       facilities: hospital.facilities,
       isActive: hospital.isActive,
+      bedsTotal: hospital.bedsTotal ?? '',
+      bedsSource:
+        (hospital.bedsSource as typeof BLANK.bedsSource | undefined | null) ?? '',
+      bedsSourceUrl: hospital.bedsSourceUrl ?? '',
+      bedsQuote: hospital.bedsQuote ?? '',
     });
     setFacilitiesText(hospital.facilities.join(', '));
     setEditingId(hospital.id);
@@ -404,6 +413,89 @@ export function HospitalManager({ hospitals }: { hospitals: Hospital[] }) {
               onChange={(e) => setFacilitiesText(e.target.value)}
             />
           </Field>
+
+          {/*
+            Bed capacity is grouped with its provenance, not left as a lone
+            number field, for the same reason the emergency flag is grouped
+            with its source above: this is a figure a patient may act on, and
+            the database refuses it without a source anyway
+            (hospitals_beds_have_a_source). Leaving the count blank clears the
+            rest, so there is no way to strand a source on a deleted figure.
+          */}
+          <fieldset className="rounded-lg border border-hairline p-4">
+            <legend className="px-1.5 text-sm font-semibold text-ink">Bed capacity</legend>
+
+            <p className="mb-3 text-xs text-ink-muted">
+              Leave the count blank if it is not known — the page then says &ldquo;not
+              recorded&rdquo;, which is better than a number nobody can check. Beware of
+              group-wide figures: a chain&rsquo;s &ldquo;1,200 beds across 14 cities&rdquo; is
+              not this building&rsquo;s capacity.
+            </p>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Beds" htmlFor="hospital-beds">
+                <Input
+                  id="hospital-beds"
+                  type="number"
+                  min={1}
+                  max={20000}
+                  value={draft.bedsTotal}
+                  onChange={(e) =>
+                    set('bedsTotal', e.target.value === '' ? '' : Number(e.target.value))
+                  }
+                  placeholder="Unknown"
+                />
+              </Field>
+
+              <Field label="Where from" htmlFor="hospital-beds-source">
+                <Select
+                  id="hospital-beds-source"
+                  value={draft.bedsSource}
+                  onChange={(e) =>
+                    set('bedsSource', e.target.value as typeof BLANK.bedsSource)
+                  }
+                >
+                  <option value="">Select a source…</option>
+                  <option value="official-website">The hospital&rsquo;s own website</option>
+                  <option value="govt">Government registry</option>
+                  <option value="osm">OpenStreetMap</option>
+                  <option value="manual">Told to us directly</option>
+                </Select>
+              </Field>
+            </div>
+
+            {draft.bedsTotal !== '' && (
+              <div className="mt-4 space-y-4">
+                <Field
+                  label="Source page"
+                  htmlFor="hospital-beds-url"
+                  hint="The exact page the figure was read on, so a reader can check it"
+                >
+                  <Input
+                    id="hospital-beds-url"
+                    value={draft.bedsSourceUrl}
+                    onChange={(e) => set('bedsSourceUrl', e.target.value)}
+                    maxLength={500}
+                    placeholder="https://example-hospital.com/about-us"
+                  />
+                </Field>
+
+                <Field
+                  label="Quoted sentence"
+                  htmlFor="hospital-beds-quote"
+                  hint="Paste the sentence verbatim. It is shown to patients under the number."
+                >
+                  <Input
+                    id="hospital-beds-quote"
+                    value={draft.bedsQuote}
+                    onChange={(e) => set('bedsQuote', e.target.value)}
+                    maxLength={300}
+                    placeholder="Our 35-bedded hospital is equipped with…"
+                  />
+                </Field>
+              </div>
+            )}
+          </fieldset>
 
           <Checkbox
             checked={draft.isActive}

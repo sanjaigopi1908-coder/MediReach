@@ -51,6 +51,11 @@ async function Hospitals() {
     ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
     isDemoRecord: row.is_demo_record,
     isActive: row.is_active,
+    bedsTotal: row.beds_total ?? null,
+    bedsSource: row.beds_source ?? null,
+    bedsSourceUrl: row.beds_source_url ?? null,
+    bedsQuote: row.beds_quote ?? null,
+    bedsCheckedAt: row.beds_checked_at ?? null,
   }));
 
   const unverifiedEmergency = hospitals.filter(

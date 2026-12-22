@@ -186,6 +186,16 @@ export type HospitalRow = {
   is_demo_record: boolean;
   /** False withdraws the hospital from public search; administrators only. */
   is_active: boolean;
+  /**
+   * Bed capacity and the evidence for it (migration 0021). The CHECK
+   * constraint hospitals_beds_have_a_source refuses a beds_total without a
+   * beds_source and beds_checked_at, so these five move together.
+   */
+  beds_total: number | null;
+  beds_source: string | null;
+  beds_source_url: string | null;
+  beds_quote: string | null;
+  beds_checked_at: string | null;
   created_at: string;
   updated_at: string;
 }
