@@ -33,6 +33,12 @@ interface HospitalRowish {
   facilities: string[];
   rating_average: number | null;
   is_demo_record: boolean;
+  /** Detail query only; the search projection omits all five. */
+  beds_total?: number | null;
+  beds_source?: string | null;
+  beds_source_url?: string | null;
+  beds_quote?: string | null;
+  beds_checked_at?: string | null;
   /** Absent from the search projection, which already filters to active rows. */
   is_active?: boolean;
   distance_km?: number | null;
@@ -57,6 +63,11 @@ function toHospital(row: HospitalRowish): Hospital {
     operatingHours: row.operating_hours,
     facilities: row.facilities ?? [],
     ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
+    bedsTotal: row.beds_total ?? null,
+    bedsSource: row.beds_source ?? null,
+    bedsSourceUrl: row.beds_source_url ?? null,
+    bedsQuote: row.beds_quote ?? null,
+    bedsCheckedAt: row.beds_checked_at ?? null,
     isDemoRecord: row.is_demo_record,
     // Search only ever returns listed hospitals, so an absent flag means true.
     isActive: row.is_active ?? true,
@@ -103,11 +114,15 @@ export async function getHospital(id: string): Promise<Hospital | null> {
   const { data, error } = await supabase
     .from('hospitals')
     .select(
-      'id, name, type, address_line, city, state, pincode, phone, latitude, longitude, ' +
-        'has_emergency, emergency_verified, emergency_verified_source, operating_hours, ' +
-        'facilities, rating_average, is_demo_record',
+      'id, name, type, address_line, city, state, pincode, phone, website, ' +
+        'latitude, longitude, has_emergency, emergency_verified, ' +
+        'emergency_verified_source, operating_hours, facilities, rating_average, ' +
+        'is_demo_record, is_active, ' +
+        'beds_total, beds_source, beds_source_url, beds_quote, beds_checked_at',
     )
     .eq('id', id)
+    // A withdrawn hospital must not be reachable by guessing its id either.
+    .eq('is_active', true)
     .maybeSingle();
 
   if (error || !data) return null;

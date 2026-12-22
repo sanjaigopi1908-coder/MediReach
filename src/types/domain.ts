@@ -180,6 +180,21 @@ export interface Hospital {
   operatingHours: string | null;
   facilities: string[];
   ratingAverage: number | null;
+  /**
+   * Inpatient bed capacity, and the evidence for it. null means unknown,
+   * which is the honest default -- never 0. The interface shows the number
+   * only together with its source and the date it was read, for the same
+   * reason an unverified emergency department never gets a badge.
+   *
+   * Optional, like distanceKm, because only the detail query projects them:
+   * the search RPC and the admin list do not, and an absent column is not the
+   * same claim as a known-empty one.
+   */
+  bedsTotal?: number | null;
+  bedsSource?: string | null;
+  bedsSourceUrl?: string | null;
+  bedsQuote?: string | null;
+  bedsCheckedAt?: string | null;
   /** True for seeded demonstration records. Surfaced in the UI. */
   isDemoRecord: boolean;
   /** False withdraws the record from public search; administrators only. */

@@ -352,8 +352,74 @@ function websiteOf(tags) {
  *                       script could do.
  *   is_active           An admin published a record the classifier was unsure
  *                       about, or hid one that turned out to be wrong.
+ *   beds_*              A reviewed bed count, with the page it was read from.
+ *                       OSM carries no `beds` tag for any hospital in these
+ *                       regions, so a refresh would otherwise blank a figure
+ *                       a human had checked. Inserts still carry the tag
+ *                       through when it does exist, because an insert writes
+ *                       the whole row.
  */
-const PRESERVE = ['emergency_verified', 'emergency_verified_source', 'is_active'];
+const PRESERVE = [
+  'emergency_verified',
+  'emergency_verified_source',
+  'is_active',
+  'beds_total',
+  'beds_source',
+  'beds_source_url',
+  'beds_quote',
+  'beds_checked_at',
+];
+
+/** "general_practice" -> "General practice". */
+function prettifyTag(token) {
+  const t = token.trim().replace(/_/g, ' ');
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+}
+
+/**
+ * Facilities, from the tags OSM actually carries.
+ *
+ * `healthcare:speciality` is a semicolon-separated list and is the only
+ * facility-ish tag with meaningful coverage here (29 of 628 in Chennai).
+ * Everything else is a single boolean. An empty array is the honest result
+ * for the large majority, and the interface says so rather than implying the
+ * hospital has no facilities.
+ */
+function facilitiesOf(tags) {
+  const out = new Set();
+
+  for (const token of (tags['healthcare:speciality'] ?? '').split(';')) {
+    const label = prettifyTag(token);
+    if (label) out.add(label);
+  }
+
+  if (tags.wheelchair === 'yes') out.add('Wheelchair accessible');
+  if (tags.pharmacy === 'yes' || tags.dispensing === 'yes') out.add('Pharmacy');
+  if (tags['healthcare:speciality:surgery'] === 'yes') out.add('Surgery');
+
+  return [...out].slice(0, 20);
+}
+
+/**
+ * Bed capacity from the OSM tag, with its provenance.
+ *
+ * Returns {} when the tag is absent or unparseable, which leaves every bed
+ * column null — the schema refuses a count without a source anyway, so there
+ * is no way for a bare number to slip through from here.
+ */
+function bedsOf(tags, el) {
+  const raw = tags.beds ?? tags['capacity:beds'];
+  const n = Number.parseInt(String(raw ?? '').trim(), 10);
+  if (!Number.isInteger(n) || n < 1 || n > 20000) return {};
+
+  return {
+    beds_total: n,
+    beds_source: 'osm',
+    beds_source_url: `https://www.openstreetmap.org/${el.type}/${el.id}`,
+    beds_quote: `OpenStreetMap tag beds=${String(raw).slice(0, 40)}`,
+    beds_checked_at: new Date().toISOString(),
+  };
+}
 
 const PINCODE = /^[1-9][0-9]{5}$/;
 
@@ -385,6 +451,18 @@ function toRow(el, { state, city, classification }) {
     emergency_verified: false,
 
     operating_hours: tags.opening_hours ?? null,
+
+    facilities: facilitiesOf(tags),
+
+    /*
+     * `beds` is a documented OSM tag and the right place for a capacity to
+     * come from, so it is read here. In practice not one hospital in the
+     * imported regions carries it, which is why bed capacity is a reviewed
+     * field rather than an imported one -- see migration 0021. When the tag
+     * IS present it arrives with its provenance attached, because the schema
+     * will not store a count without one.
+     */
+    ...bedsOf(tags, el),
 
     // Real facility, so no demonstration badge.
     is_demo_record: false,

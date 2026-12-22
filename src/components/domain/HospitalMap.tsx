@@ -103,7 +103,7 @@ export function HospitalMap({
           }),
         }).addTo(map);
 
-        marker.bindPopup(popupHtml(h), { minWidth: 230, maxWidth: 280 });
+        marker.bindPopup(popupHtml(h, origin), { minWidth: 230, maxWidth: 280 });
         markersRef.current.push(marker);
       }
 
@@ -146,8 +146,16 @@ function esc(value: string | null | undefined): string {
     .replace(/'/g, '&#39;');
 }
 
-function popupHtml(h: Hospital): string {
+function popupHtml(
+  h: Hospital,
+  origin?: { latitude: number; longitude: number },
+): string {
   const address = esc(formatHospitalAddress(h));
+
+  // Carried through so the detail page can draw the route immediately.
+  const detailHref = origin
+    ? `/hospitals/${h.id}?lat=${origin.latitude.toFixed(6)}&lng=${origin.longitude.toFixed(6)}`
+    : `/hospitals/${h.id}`;
 
   const distance =
     h.distanceKm !== null && h.distanceKm !== undefined
@@ -169,9 +177,14 @@ function popupHtml(h: Hospital): string {
 
   const phone = h.phone
     ? `<a href="tel:${esc(h.phone)}" style="display:inline-block;margin-top:8px;margin-right:6px;` +
-      `background:#0f766e;color:#fff;font-size:12px;font-weight:700;padding:6px 11px;` +
+      `border:1px solid #cbd5e1;color:#0f172a;font-size:12px;font-weight:700;padding:6px 11px;` +
       `border-radius:8px;text-decoration:none">Call ${esc(h.phone)}</a>`
     : '<div style="margin-top:8px;font-size:11px;color:#64748b">No phone number on record</div>';
+
+  const details =
+    `<a href="${esc(detailHref)}" style="display:inline-block;margin-top:8px;margin-right:6px;` +
+    `background:#0f766e;color:#fff;font-size:12px;font-weight:700;padding:6px 11px;` +
+    `border-radius:8px;text-decoration:none">Full details</a>`;
 
   const directions =
     `<a href="https://www.google.com/maps/dir/?api=1&destination=${h.latitude},${h.longitude}" ` +
@@ -181,12 +194,13 @@ function popupHtml(h: Hospital): string {
 
   return [
     `<div style="font-family:inherit">`,
-    `<div style="font-weight:700;font-size:14px;color:#0f172a;line-height:1.35">${esc(h.name)}</div>`,
+    `<a href="${esc(detailHref)}" style="font-weight:700;font-size:14px;color:#0f172a;` +
+      `line-height:1.35;text-decoration:none">${esc(h.name)}</a>`,
     `<div style="margin-top:3px;font-size:12px;color:#64748b">${esc(HOSPITAL_TYPE_LABEL[h.type])}</div>`,
     distance,
     `<div style="margin-top:6px;font-size:12px;color:#475569;line-height:1.5">${address}</div>`,
     emergency,
-    `<div>${phone}${directions}</div>`,
+    `<div>${details}${phone}${directions}</div>`,
     `</div>`,
   ].join('');
 }

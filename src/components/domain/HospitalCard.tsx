@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { AlertTriangle, Clock, MapPin, Phone } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Rating } from '@/components/ui/Rating';
@@ -25,12 +26,24 @@ export function HospitalCard({
   /** Resolved on the server so the card itself stays synchronous. */
   travel?: TravelEstimate | null;
 }) {
+  /*
+   * Carry the patient's position into the detail page, so arriving from a
+   * "near me" search can draw the route straight away instead of asking for
+   * the location a second time.
+   */
+  const href = origin
+    ? `/hospitals/${hospital.id}?lat=${origin.latitude.toFixed(6)}&lng=${origin.longitude.toFixed(6)}`
+    : `/hospitals/${hospital.id}`;
 
   return (
     <article className="rounded-xl border border-hairline bg-white p-5 transition-all duration-150 hover:border-brand-200 hover:shadow-[0_8px_24px_rgba(14,23,38,0.08)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold text-ink">{hospital.name}</h3>
+          <h3 className="truncate text-base font-semibold text-ink">
+            <Link href={href} className="hover:text-brand-700 hover:underline">
+              {hospital.name}
+            </Link>
+          </h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <Badge tone="brand">{HOSPITAL_TYPE_LABEL[hospital.type]}</Badge>
             {hospital.emergencyVerified && (
