@@ -261,6 +261,19 @@ export const hospitalSearchParamsSchema = z.object({
     .catch(undefined),
   emergency: z.coerce.boolean().optional().catch(undefined),
   view: z.enum(['list', 'map']).optional().catch('list'),
+  /*
+   * A care-type slug from care_types_nearby. Deliberately NOT an enum here:
+   * the list lives in care_type_patterns() in the database so the dropdown's
+   * labels and the query can never disagree, and duplicating it as a TS enum
+   * would reintroduce exactly that drift. An unknown slug is ignored by the
+   * search rather than returning nothing, so a stale bookmark still works.
+   */
+  care: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{1,24}$/)
+    .optional()
+    .catch(undefined),
 });
 
 /* -------------------------------------------------------------------------- */

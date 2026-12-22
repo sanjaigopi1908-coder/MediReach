@@ -72,6 +72,14 @@ export async function findNearbyHospitalsAction(
       lng: origin.longitude,
       radiusKm: 25,
       limit: 10,
+      /*
+       * Distance alone is the wrong order here. Since the clinic import the
+       * nearest facilities are often day clinics and dental surgeries, so a
+       * plain distance list can put four dentists above the confirmed A&E
+       * down the road. Confirmed emergency departments band first, then the
+       * ones that claim one, and distance decides inside each band.
+       */
+      emergencyFirst: true,
     });
   } catch {
     return { ok: false, error: 'Could not look up hospitals just now.' };

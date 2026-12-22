@@ -84,13 +84,60 @@ export interface HospitalQuery {
   types?: HospitalType[];
   emergencyOnly?: boolean;
   limit?: number;
+  /** A curated care-type slug from care_types_nearby, e.g. 'physiotherapy'. */
+  careType?: string | null;
+  /**
+   * Put confirmed emergency departments above nearer facilities without one.
+   * Ordering only — it does not filter, and it knows nothing about free beds.
+   */
+  emergencyFirst?: boolean;
+}
+
+export interface CareType {
+  slug: string;
+  label: string;
+  facilityCount: number;
+}
+
+/**
+ * The care-type dropdown, counted against what is actually within reach.
+ *
+ * Counts come from the database rather than a constant, so a label can never
+ * promise more than clicking it delivers, and a type with nothing nearby is
+ * omitted instead of leading to an empty page.
+ */
+export async function getCareTypesNearby(
+  lat?: number,
+  lng?: number,
+  radiusKm: number | null = 25,
+): Promise<CareType[]> {
+  const supabase = await createClient();
+  const hasOrigin = lat !== undefined && lng !== undefined;
+
+  const { data, error } = await supabase.rpc('care_types_nearby', {
+    p_latitude: hasOrigin ? lat! : null,
+    p_longitude: hasOrigin ? lng! : null,
+    p_radius_km: hasOrigin ? radiusKm : null,
+  });
+
+  if (error) {
+    // An empty list hides the dropdown; it must never block the page.
+    console.error('careTypesNearby failed:', error.message);
+    return [];
+  }
+
+  return (data ?? []).map((row: { slug: string; label: string; facility_count: number }) => ({
+    slug: row.slug,
+    label: row.label,
+    facilityCount: row.facility_count,
+  }));
 }
 
 export async function searchHospitals(query: HospitalQuery): Promise<Hospital[]> {
   const supabase = await createClient();
   const hasOrigin = query.lat !== undefined && query.lng !== undefined;
 
-  const { data, error } = await supabase.rpc('search_hospitals_nearby', {
+  const base = {
     p_latitude: hasOrigin ? query.lat! : null,
     p_longitude: hasOrigin ? query.lng! : null,
     p_radius_km: hasOrigin ? (query.radiusKm === undefined ? 10 : query.radiusKm) : null,
@@ -98,7 +145,32 @@ export async function searchHospitals(query: HospitalQuery): Promise<Hospital[]>
     p_types: query.types && query.types.length > 0 ? query.types : null,
     p_emergency_only: query.emergencyOnly ?? false,
     p_limit: query.limit ?? 50,
-  });
+  };
+
+  /*
+   * The 0023 arguments are sent only when they are actually being used.
+   *
+   * PostgREST resolves an RPC by its exact argument set, so sending
+   * p_care_type to a database where 0023 has not been applied is not
+   * ignored — it is PGRST202, "no function matches", and this function
+   * would return [] and render an EMPTY hospital locator. A deploy landing
+   * before its migration is ordinary, so the code has to survive the gap
+   * rather than assume it away.
+   */
+  const extended =
+    query.careType || query.emergencyFirst
+      ? { ...base, p_care_type: query.careType ?? null, p_emergency_first: query.emergencyFirst ?? false }
+      : base;
+
+  let { data, error } = await supabase.rpc('search_hospitals_nearby', extended);
+
+  if (error?.code === 'PGRST202' && extended !== base) {
+    console.warn(
+      'search_hospitals_nearby has no care-type arguments yet — apply migration 0023. ' +
+        'Retrying without them; results are unfiltered by care type and ordered by distance.',
+    );
+    ({ data, error } = await supabase.rpc('search_hospitals_nearby', base));
+  }
 
   if (error) {
     console.error('searchHospitals failed:', error.message);

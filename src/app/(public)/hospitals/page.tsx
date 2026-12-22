@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { HospitalResults } from '@/components/domain/HospitalResults';
 import { HospitalFilters } from '@/components/domain/HospitalFilters';
-import { searchHospitals } from '@/services/hospital.service';
+import { searchHospitals, getCareTypesNearby } from '@/services/hospital.service';
 import { getTravelEstimates } from '@/services/transport.service';
 import { hospitalSearchParamsSchema } from '@/lib/validation/schemas';
 import { ANY_DISTANCE, DEFAULT_RADIUS_KM, NEAREST_FALLBACK_COUNT } from '@/config/constants';
@@ -31,6 +31,21 @@ function flatten(raw: Record<string, string | string[] | undefined>) {
   return out;
 }
 
+/**
+ * The filter bar, with its care-type dropdown counted on the server.
+ *
+ * Its own Suspense boundary and its own await of searchParams: the counts
+ * depend on where the patient is, and this must not hold up the results
+ * below it.
+ */
+async function Filters({ searchParams }: { searchParams: SearchParams }) {
+  const raw = flatten(await searchParams);
+  const params = hospitalSearchParamsSchema.parse(raw);
+  const radiusKm = params.radius === ANY_DISTANCE ? null : (params.radius ?? DEFAULT_RADIUS_KM);
+  const careTypes = await getCareTypesNearby(params.lat, params.lng, radiusKm);
+  return <HospitalFilters careTypes={careTypes} />;
+}
+
 async function Results({ searchParams }: { searchParams: SearchParams }) {
   const raw = flatten(await searchParams);
   const params = hospitalSearchParamsSchema.parse(raw);
@@ -45,6 +60,7 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
     lng: params.lng,
     types: params.types,
     emergencyOnly: params.emergency,
+    careType: params.care,
   };
 
   const hospitals = await searchHospitals({ ...criteria, radiusKm });
@@ -164,7 +180,7 @@ export default function HospitalsPage({ searchParams }: { searchParams: SearchPa
 
         <div className="mb-6">
           <Suspense fallback={<div className="h-32 animate-pulse rounded-xl bg-white" />}>
-            <HospitalFilters />
+            <Filters searchParams={searchParams} />
           </Suspense>
         </div>
 

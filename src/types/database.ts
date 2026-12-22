@@ -358,6 +358,16 @@ export type DoctorSearchResultRow = {
   total_count: number;
 }
 
+/**
+ * Return shape of care_types_nearby(): the care-type dropdown, counted
+ * against what is in range. See migration 0023.
+ */
+export interface CareTypeRow {
+  slug: string;
+  label: string;
+  facility_count: number;
+}
+
 /** Return shape of search_hospitals_nearby(). */
 export type HospitalSearchResultRow = Omit<
   HospitalRow,
@@ -567,8 +577,20 @@ export type Database = {
           p_types?: DbHospitalType[] | null;
           p_emergency_only?: boolean;
           p_limit?: number;
+          /** Curated care-type slug; see care_type_patterns() (migration 0023). */
+          p_care_type?: string | null;
+          /** Order confirmed emergency departments above nearer facilities. */
+          p_emergency_first?: boolean;
         };
         Returns: HospitalSearchResultRow[];
+      };
+      care_types_nearby: {
+        Args: {
+          p_latitude?: number | null;
+          p_longitude?: number | null;
+          p_radius_km?: number | null;
+        };
+        Returns: CareTypeRow[];
       };
       ensure_slots_for_date: {
         Args: { p_doctor_id: string; p_date: string };

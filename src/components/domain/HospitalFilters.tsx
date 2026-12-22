@@ -13,8 +13,21 @@ import {
 } from '@/config/constants';
 import { cn } from '@/lib/utils';
 
-/** URL-driven controls for the hospital locator. */
-export function HospitalFilters() {
+export interface CareTypeOption {
+  slug: string;
+  label: string;
+  facilityCount: number;
+}
+
+/**
+ * URL-driven controls for the hospital locator.
+ *
+ * `careTypes` is counted on the server against what is actually in range, so
+ * the dropdown offers no dead ends — a kind of care with nothing nearby is
+ * not listed at all. The counts are shown because "Dentist (86)" tells a
+ * patient something that "Dentist" does not.
+ */
+export function HospitalFilters({ careTypes = [] }: { careTypes?: CareTypeOption[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -140,6 +153,22 @@ export function HospitalFilters() {
         >
           Verified emergency only
         </button>
+
+        {careTypes.length > 0 && (
+          <Select
+            value={params.get('care') ?? ''}
+            onChange={(e) => update({ care: e.target.value || null })}
+            aria-label="Kind of care"
+            className="h-9 w-auto text-sm"
+          >
+            <option value="">Any kind of care</option>
+            {careTypes.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.label} ({c.facilityCount})
+              </option>
+            ))}
+          </Select>
+        )}
 
         {hasOrigin && (
           <Select
