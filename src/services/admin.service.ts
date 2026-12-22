@@ -142,16 +142,33 @@ export async function getDoctorsForReview(
 export async function getPatientsForAdmin(search?: string): Promise<AdminPatientRow[]> {
   const supabase = await createClient();
 
+  /*
+   * `!inner` and the role filter are both load-bearing.
+   *
+   * A `patients` row is created by handle_new_user() for every account that
+   * does not declare itself a doctor — administrators included, since an
+   * admin is made by promoting an ordinary account after the fact. The row it
+   * left behind is harmless in itself, but listing this table unfiltered put
+   * the administrator in "Registered patients", with a Suspend button beside
+   * their own account.
+   *
+   * `profiles.role` is the authoritative column (see 0002), so filter on it
+   * rather than trying to keep the patients table free of non-patients. That
+   * also covers any other account whose role has changed since sign-up.
+   * PostgREST only applies a filter to an embedded resource when the join is
+   * inner, hence `!inner`.
+   */
   const query = supabase
     .from('patients')
     .select(
       `
       id, date_of_birth, gender, blood_group, city, state, created_at,
-      profile:profiles!patients_id_fkey (
-        full_name, email, phone, avatar_url, account_status, created_at
+      profile:profiles!patients_id_fkey!inner (
+        full_name, email, phone, avatar_url, account_status, created_at, role
       )
     `,
     )
+    .eq('profile.role', 'patient')
     .order('created_at', { ascending: false })
     .limit(100);
 
@@ -172,6 +189,7 @@ export async function getPatientsForAdmin(search?: string): Promise<AdminPatient
       phone: string | null;
       avatar_url: string | null;
       account_status: 'active' | 'suspended' | 'deleted';
+      role: string;
     } | null;
   }
 

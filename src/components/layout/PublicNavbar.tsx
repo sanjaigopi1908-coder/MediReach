@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Menu, Phone, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/ui/Logo';
-import { Button, LinkButton } from '@/components/ui/Button';
+import { Button } from '@/components/ui/Button';
 import { EMERGENCY_NUMBER } from '@/config/constants';
 
 const NAV_LINKS = [
@@ -27,7 +27,18 @@ const NAV_LINKS = [
  * un-prerenderable. The fallback passes null (no link highlighted) and the
  * real path streams in with {@link PublicNavbar}.
  */
-export function NavbarView({ pathname }: { pathname: string | null }) {
+export function NavbarView({
+  pathname,
+  account,
+}: {
+  pathname: string | null;
+  /**
+   * The sign-in buttons, or a link to the dashboard for whoever is signed in.
+   * A slot rather than a prop this component works out for itself: deciding
+   * it needs the session, and this is a client component.
+   */
+  account?: React.ReactNode;
+}) {
   const [open, setOpen] = React.useState(false);
 
   // Close the mobile menu whenever the route changes.
@@ -83,12 +94,7 @@ export function NavbarView({ pathname }: { pathname: string | null }) {
             <Phone className="size-4" aria-hidden />
             Emergency {EMERGENCY_NUMBER}
           </Link>
-          <LinkButton href="/login" variant="outline" size="sm">
-            Sign in
-          </LinkButton>
-          <LinkButton href="/register" size="sm">
-            Create account
-          </LinkButton>
+          {account}
         </div>
 
         <Button
@@ -126,13 +132,8 @@ export function NavbarView({ pathname }: { pathname: string | null }) {
               </Link>
             </li>
           </ul>
-          <div className="flex gap-2 border-t border-hairline px-4 py-3">
-            <LinkButton href="/login" variant="outline" fullWidth>
-              Sign in
-            </LinkButton>
-            <LinkButton href="/register" fullWidth>
-              Create account
-            </LinkButton>
+          <div className="flex gap-2 border-t border-hairline px-4 py-3 [&>a]:flex-1">
+            {account}
           </div>
         </div>
       )}
@@ -141,6 +142,6 @@ export function NavbarView({ pathname }: { pathname: string | null }) {
 }
 
 /** Reads the live path and highlights the current section. */
-export function PublicNavbar() {
-  return <NavbarView pathname={usePathname()} />;
+export function PublicNavbar({ account }: { account?: React.ReactNode }) {
+  return <NavbarView pathname={usePathname()} account={account} />;
 }

@@ -153,8 +153,18 @@ export function BookingWizard({
   const stepIndex = STEPS.findIndex((s) => s.id === step);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_19rem]">
-      <div>
+    /*
+     * minmax(0,1fr), not 1fr. A grid track sized `1fr` still has
+     * `min-width: auto`, so it refuses to become narrower than its contents —
+     * and the date strip's contents are a fortnight of day cards in a row.
+     * The strip's own `overflow-x-auto` therefore never engaged: instead of
+     * the strip scrolling inside the card, the track grew, the card grew, and
+     * the whole page scrolled sideways, dragging the header and the slot grid
+     * off screen with it. `min-w-0` on the column is the same fix for the
+     * single-column layout below the lg breakpoint.
+     */
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="min-w-0">
         {/* Progress */}
         <ol className="mb-6 flex items-center gap-2" aria-label="Booking steps">
           {STEPS.map((s, i) => (
