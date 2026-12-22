@@ -6,6 +6,7 @@ import { Crosshair, Loader2, RotateCcw, SlidersHorizontal, X } from 'lucide-reac
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Field';
 import { cn } from '@/lib/utils';
+import { useGeolocation } from '@/lib/hooks/useGeolocation';
 import {
   ANY_DISTANCE,
   DEFAULT_RADIUS_KM,
@@ -41,8 +42,7 @@ export function DoctorFilters() {
   const pathname = usePathname();
   const params = useSearchParams();
   const [open, setOpen] = React.useState(false);
-  const [locating, setLocating] = React.useState(false);
-  const [locError, setLocError] = React.useState<string | null>(null);
+  const { locate, locating, error: locError } = useGeolocation();
 
   const hasOrigin = params.has('lat') && params.has('lng');
 
@@ -61,31 +61,13 @@ export function DoctorFilters() {
   );
 
   function detectLocation() {
-    setLocError(null);
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setLocError('This browser cannot detect your location.');
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        update({
-          lat: pos.coords.latitude.toFixed(6),
-          lng: pos.coords.longitude.toFixed(6),
-          radius: params.get('radius') ?? String(DEFAULT_RADIUS_KM),
-        });
-      },
-      (err) => {
-        setLocating(false);
-        setLocError(
-          err.code === err.PERMISSION_DENIED
-            ? 'Location permission denied. You can still search by name or specialty.'
-            : 'Could not detect your location.',
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10_000 },
-    );
+    locate(({ latitude, longitude }) => {
+      update({
+        lat: latitude.toFixed(6),
+        lng: longitude.toFixed(6),
+        radius: params.get('radius') ?? String(DEFAULT_RADIUS_KM),
+      });
+    });
   }
 
   const activeCount = [

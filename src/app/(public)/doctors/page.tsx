@@ -5,7 +5,8 @@ import { SearchX, Stethoscope } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Alert } from '@/components/ui/Alert';
-import { DoctorCard, DoctorCardSkeleton } from '@/components/domain/DoctorCard';
+import { DoctorCardSkeleton } from '@/components/domain/DoctorCard';
+import { DoctorResults } from '@/components/domain/DoctorResults';
 import { DoctorFilters, DoctorSort } from '@/components/domain/DoctorFilters';
 import { searchDoctors } from '@/services/doctor.service';
 import { doctorSearchParamsSchema } from '@/lib/validation/schemas';
@@ -42,6 +43,8 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
   const raw = flatten(await searchParams);
   const params = doctorSearchParamsSchema.parse(raw);
   const hasOrigin = params.lat !== undefined && params.lng !== undefined;
+  // Handed to the results so the map can place the patient among them.
+  const origin = hasOrigin ? { latitude: params.lat!, longitude: params.lng! } : undefined;
 
   // A bounded search excludes by distance; an unbounded one only ranks by it.
   const bounded = hasOrigin && params.radius !== ANY_DISTANCE;
@@ -137,13 +140,7 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
             Nearest doctors available
           </h2>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {nearest.map((doctor) => (
-              <div key={doctor.doctorId} className="relative">
-                <DoctorCard doctor={doctor} />
-              </div>
-            ))}
-          </div>
+          <DoctorResults doctors={nearest} origin={origin} />
         </section>
       ) : items.length === 0 ? (
         <EmptyState
@@ -173,13 +170,7 @@ async function Results({ searchParams }: { searchParams: SearchParams }) {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {items.map((doctor) => (
-              <div key={doctor.doctorId} className="relative">
-                <DoctorCard doctor={doctor} />
-              </div>
-            ))}
-          </div>
+          <DoctorResults doctors={items} origin={origin} />
 
           {(page > 1 || hasMore) && (
             <nav
