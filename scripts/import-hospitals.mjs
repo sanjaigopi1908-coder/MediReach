@@ -27,6 +27,10 @@
  *   --limit <n>     Stop after n hospitals. Useful for a first look.
  *   --dry-run       Print what would change; write nothing.
  *   --include-weak  Keep records the quality filter would reject.
+ *   --around a,b    Import everything within --km of this lat,lng instead
+ *                   of a named area. Administrative boundaries stop at the
+ *                   city limit; "near me" does not.
+ *   --km <n>        Radius for --around. Default 25.
  *   --clinics       Also import clinics, surgeries, physiotherapists and
  *                   dentists, not hospitals alone.
  *
@@ -53,6 +57,23 @@ const LIMIT = Number(flag('limit', '0')) || 0;
 const DRY_RUN = has('dry-run');
 const INCLUDE_WEAK = has('include-weak');
 const CLINICS = has('clinics');
+
+/*
+ * --around <lat>,<lng> --km <n>: import a circle instead of a named area.
+ * Boundaries stop at the city limit; patients do not.
+ */
+const AROUND = (() => {
+  const raw = flag('around', null);
+  if (!raw) return null;
+  const [lat, lng] = raw.split(',').map((n) => Number(n.trim()));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    fail('--around needs <lat>,<lng>, for example --around 13.0827,80.2707');
+  }
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) fail('--around coordinates are out of range.');
+  const km = Number(flag('km', '25'));
+  if (!Number.isFinite(km) || km <= 0 || km > 200) fail('--km must be between 1 and 200.');
+  return { lat, lng, km };
+})();
 
 /*
  * Mirrors, tried in order. The main instance answers 502 under load for a
@@ -106,7 +127,24 @@ async function readEnvLocal() {
  * newer `healthcare=hospital`, and real data uses a mixture of the two, so
  * asking for only one silently loses a large share of the facilities.
  */
-function overpassQuery(area, includeClinics) {
+/**
+ * Where to look: a named administrative area, or a radius around a point.
+ *
+ * AROUND exists because administrative boundaries are the wrong shape for
+ * "near me". Importing area="Chennai" fills a box about 34 km by 17 km and
+ * stops dead at the city limit, so someone in Tambaram or Avadi gets told
+ * the nearest hospital is 16 km away while several sit a few streets from
+ * them, unimported. A patient does not live inside a boundary relation.
+ *
+ * It also sidesteps a brittleness in the area form: it matches `name:en`
+ * exactly, so a district whose OSM name differs by a word returns nothing
+ * at all rather than an error.
+ */
+function aroundClause(around) {
+  return `(around:${Math.round(around.km * 1000)},${around.lat},${around.lng})`;
+}
+
+function overpassQuery(area, includeClinics, around) {
   /*
    * `nwr` is node+way+relation in one clause, which is what the six lines
    * here used to spell out.
@@ -119,23 +157,31 @@ function overpassQuery(area, includeClinics) {
    *   amenity=doctors is OSM's tag for a surgery or small practice, and
    *   healthcare=physiotherapist is its own thing again.
    */
-  const clinics = includeClinics
-    ? `
-  nwr["amenity"="clinic"](area.a);
-  nwr["healthcare"="clinic"](area.a);
-  nwr["amenity"="doctors"](area.a);
-  nwr["healthcare"="doctor"](area.a);
-  nwr["healthcare"="physiotherapist"](area.a);
-  nwr["healthcare"="dentist"](area.a);
-  nwr["amenity"="dentist"](area.a);`
-    : '';
+  // One scope expression, used by every clause below.
+  const within = around ? aroundClause(around) : '(area.a)';
+
+  const kinds = ['amenity"="hospital', 'healthcare"="hospital'];
+  if (includeClinics) {
+    kinds.push(
+      'amenity"="clinic',
+      'healthcare"="clinic',
+      'amenity"="doctors',
+      'healthcare"="doctor',
+      'healthcare"="physiotherapist',
+      'healthcare"="dentist',
+      'amenity"="dentist',
+    );
+  }
+  const clauses = kinds.map((k) => `  nwr["${k}"]${within};`).join('\n');
+
+  const areaLine = around
+    ? ''
+    : `area["name:en"="${area}"]["boundary"="administrative"]->.a;\n`;
 
   return `
 [out:json][timeout:180];
-area["name:en"="${area}"]["boundary"="administrative"]->.a;
-(
-  nwr["amenity"="hospital"](area.a);
-  nwr["healthcare"="hospital"](area.a);${clinics}
+${areaLine}(
+${clauses}
 );
 out center tags;`.trim();
 }
@@ -143,7 +189,7 @@ out center tags;`.trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchFromOverpass(area) {
-  const body = new URLSearchParams({ data: overpassQuery(area, CLINICS) });
+  const body = new URLSearchParams({ data: overpassQuery(area, CLINICS, AROUND) });
   const problems = [];
 
   for (const endpoint of OVERPASS_MIRRORS) {
@@ -548,7 +594,23 @@ function toRow(el, { state, city, classification }) {
     name: tags.name.trim().slice(0, 200),
     type: hospitalType(tags),
     address_line: addressOf(tags).slice(0, 300),
-    city: (tags['addr:city'] ?? city).slice(0, 100),
+    /*
+     * The record's own idea of where it is, before the caller's.
+     *
+     * With --area the fallback is the area name and is nearly always right.
+     * With --around the circle crosses district lines, so stamping every row
+     * "Chennai" would label a Tambaram clinic as Chennai and make the city
+     * column — which search matches on — quietly wrong. addr:town and
+     * addr:village are what rural and suburban mappers use where addr:city
+     * is absent.
+     */
+    city: (
+      tags['addr:city'] ??
+      tags['addr:town'] ??
+      tags['addr:village'] ??
+      tags['addr:suburb'] ??
+      city
+    ).slice(0, 100),
     state,
     pincode: PINCODE.test(pincode) ? pincode : null,
     phone: phoneOf(tags),
