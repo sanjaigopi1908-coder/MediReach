@@ -167,9 +167,39 @@ function overpassQuery(area, includeClinics, around) {
       'healthcare"="clinic',
       'amenity"="doctors',
       'healthcare"="doctor',
+      'amenity"="dentist',
+
+      /*
+       * These were being classified but never fetched.
+       *
+       * classify() and facilitiesOf() both knew what to do with
+       * healthcare=psychotherapist, optometrist, midwife and alternative —
+       * and the query never asked for any of them, so the branches were
+       * dead and those practices could not appear however hard anyone
+       * searched. Physiotherapist and dentist were asked for; the rest of
+       * the same family were not.
+       */
       'healthcare"="physiotherapist',
       'healthcare"="dentist',
-      'amenity"="dentist',
+      'healthcare"="psychotherapist',
+      'healthcare"="optometrist',
+      'healthcare"="midwife',
+      'healthcare"="alternative',
+
+      /*
+       * The other things a patient would call a hospital or a medical
+       * place. health centres and nursing homes especially: in suburban
+       * Tamil Nadu those ARE the local hospital.
+       */
+      'healthcare"="centre',
+      'healthcare"="nursing_home',
+      'amenity"="nursing_home',
+      'healthcare"="rehabilitation',
+      'healthcare"="birthing_centre',
+      'healthcare"="laboratory',
+      'healthcare"="sample_collection',
+      'healthcare"="blood_donation',
+      'healthcare"="yes',
     );
   }
   const clauses = kinds.map((k) => `  nwr["${k}"]${within};`).join('\n');
@@ -315,7 +345,9 @@ function classify(tags) {
    */
   const specificPractice = [
     'physiotherapist', 'dentist', 'psychotherapist', 'optometrist', 'midwife', 'alternative',
-  ].includes(healthcareTag) || amenityTag === 'dentist';
+    'nursing_home', 'rehabilitation', 'birthing_centre', 'laboratory', 'sample_collection',
+    'blood_donation',
+  ].includes(healthcareTag) || ['dentist', 'nursing_home'].includes(amenityTag);
 
   /*
    * A GENERIC one is not. amenity=clinic and healthcare=hospital are exactly
@@ -326,7 +358,7 @@ function classify(tags) {
    * one corroborating point, no more, and still needs a second signal below.
    */
   const genericPractice =
-    ['clinic', 'doctor', 'hospital'].includes(healthcareTag) ||
+    ['clinic', 'doctor', 'hospital', 'centre', 'yes'].includes(healthcareTag) ||
     ['clinic', 'doctors'].includes(amenityTag);
 
   const declared = specificPractice;
@@ -406,6 +438,12 @@ function hospitalType(tags) {
     healthcare === 'dentist' ||
     healthcare === 'doctor' ||
     healthcare === 'clinic' ||
+    healthcare === 'centre' ||
+    healthcare === 'nursing_home' ||
+    healthcare === 'rehabilitation' ||
+    healthcare === 'birthing_centre' ||
+    healthcare === 'laboratory' ||
+    amenity === 'nursing_home' ||
     amenity === 'clinic' ||
     amenity === 'doctors' ||
     amenity === 'dentist'
@@ -550,6 +588,12 @@ function facilitiesOf(tags) {
   if (healthcare === 'alternative') out.add('Alternative medicine');
   if (healthcare === 'midwife') out.add('Midwifery');
   if (healthcare === 'optometrist') out.add('Optometry');
+  if (healthcare === 'nursing_home' || tags.amenity === 'nursing_home') out.add('Nursing home');
+  if (healthcare === 'rehabilitation') out.add('Rehabilitation');
+  if (healthcare === 'birthing_centre') out.add('Maternity');
+  if (healthcare === 'laboratory' || healthcare === 'sample_collection') out.add('Diagnostics');
+  if (healthcare === 'blood_donation') out.add('Blood bank');
+  if (healthcare === 'centre') out.add('Health centre');
 
   if (tags.wheelchair === 'yes') out.add('Wheelchair accessible');
   if (tags.pharmacy === 'yes' || tags.dispensing === 'yes') out.add('Pharmacy');
