@@ -17,6 +17,8 @@ import {
   ANY_DISTANCE,
   SEARCH_RADII_KM,
   SLOT_DURATIONS_MINUTES,
+  CERTIFICATE_KINDS,
+  CERTIFICATE_MAX_PERIOD_DAYS,
 } from '@/config/constants';
 
 /* -------------------------------------------------------------------------- */
@@ -519,3 +521,94 @@ export const hospitalSchema = z
       path: ['emergencyVerifiedSource'],
     },
   );
+
+/* -------------------------------------------------------------------------- */
+/* Medical certificates                                                       */
+/* -------------------------------------------------------------------------- */
+
+/** A calendar date with no time part, as the `date` columns store it. */
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date');
+
+/**
+ * A patient's request. Every bound here has a counterpart CHECK constraint in
+ * migration 0025 — this layer exists to say which field is wrong and in what
+ * words, not to be the only thing standing between a bad row and the table.
+ */
+export const certificateRequestSchema = z
+  .object({
+    doctorId: z.string().uuid('Choose the doctor who treated you'),
+    appointmentId: z.string().uuid().optional().or(z.literal('')),
+    kind: z.enum(CERTIFICATE_KINDS, { message: 'Choose what the certificate is for' }),
+    reason: z
+      .string()
+      .trim()
+      .min(10, 'Describe what you need in at least a few words')
+      .max(2000, 'Keep this under 2000 characters'),
+    periodStart: isoDate,
+    periodEnd: isoDate,
+  })
+  .refine((d) => d.periodEnd >= d.periodStart, {
+    // String comparison is correct for ISO dates and avoids a timezone round
+    // trip that can move a date by a day either side of midnight.
+    message: 'The end date cannot be before the start date',
+    path: ['periodEnd'],
+  })
+  .refine(
+    (d) => {
+      const days =
+        (Date.parse(`${d.periodEnd}T00:00:00Z`) - Date.parse(`${d.periodStart}T00:00:00Z`)) /
+        86_400_000;
+      return days <= CERTIFICATE_MAX_PERIOD_DAYS;
+    },
+    {
+      message: `A certificate cannot cover more than ${CERTIFICATE_MAX_PERIOD_DAYS} days`,
+      path: ['periodEnd'],
+    },
+  );
+export type CertificateRequestInput = z.infer<typeof certificateRequestSchema>;
+
+/**
+ * A doctor's decision. The two branches need different fields, which is why
+ * this is one schema with a refinement rather than two: the form posts one
+ * shape and the error has to land on the field the doctor is looking at.
+ */
+export const certificateDecisionSchema = z
+  .object({
+    certificateId: z.string().uuid(),
+    issue: z.coerce.boolean(),
+    clinicalStatement: z
+      .string()
+      .trim()
+      .max(2000, 'Keep the certificate wording under 2000 characters')
+      .optional()
+      .or(z.literal('')),
+    doctorNote: z
+      .string()
+      .trim()
+      .max(1000, 'Keep the note under 1000 characters')
+      .optional()
+      .or(z.literal('')),
+  })
+  .refine((d) => !d.issue || (d.clinicalStatement ?? '').trim().length >= 10, {
+    message: 'Write what the certificate should say before issuing it',
+    path: ['clinicalStatement'],
+  })
+  .refine((d) => d.issue || (d.doctorNote ?? '').trim().length >= 5, {
+    message: 'Tell the patient why you cannot issue this',
+    path: ['doctorNote'],
+  });
+export type CertificateDecisionInput = z.infer<typeof certificateDecisionSchema>;
+
+/**
+ * The number an employer types in. Accepts lower case and surrounding spaces
+ * because it will be copied off a printout, and rejects anything else so the
+ * lookup is never handed arbitrary text.
+ */
+export const certificateNumberSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^MR-\d{4}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{8}$/, 'That is not a MediReach certificate number');

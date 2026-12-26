@@ -262,3 +262,70 @@ export const GENDER_LABEL: Record<Gender, string> = {
  */
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
+
+/* -------------------------------------------------------------------------- */
+/* Medical certificates                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Mirrors public.certificate_kind (migration 0025). The labels are what a
+ * patient chooses from and what the issued document is headed with, so they
+ * are written as a document title would be, not as a form field.
+ */
+export const CERTIFICATE_KINDS = [
+  'sick_leave',
+  'fitness_to_work',
+  'fitness_to_travel',
+  'medical_condition',
+] as const;
+export type CertificateKind = (typeof CERTIFICATE_KINDS)[number];
+
+export const CERTIFICATE_KIND_LABELS: Record<CertificateKind, string> = {
+  sick_leave: 'Sick leave',
+  fitness_to_work: 'Fitness to work',
+  fitness_to_travel: 'Fitness to travel',
+  medical_condition: 'Medical condition',
+};
+
+/** The sentence under each option, so the patient picks the right one. */
+export const CERTIFICATE_KIND_HINTS: Record<CertificateKind, string> = {
+  sick_leave: 'You were unfit for work or school for a period that has passed or is ongoing.',
+  fitness_to_work: 'You have recovered and need confirmation that you can resume your duties.',
+  fitness_to_travel: 'An airline or visa office needs confirmation that you are fit to fly.',
+  medical_condition: 'An employer or insurer needs a stated condition on record.',
+};
+
+/**
+ * Mirrors certificates_period_sane in migration 0025. Kept in step by hand;
+ * the database is the authority and will refuse anything longer.
+ */
+export const CERTIFICATE_MAX_PERIOD_DAYS = 92;
+
+/**
+ * How far back a certificate may be backdated in the request form. People
+ * fall ill before they think about paperwork, so some backdating is normal
+ * and refusing it altogether just pushes them to a worse channel. The
+ * database does not enforce this — it is a sanity bound on the form.
+ */
+export const CERTIFICATE_MAX_BACKDATE_DAYS = 90;
+
+export const CERTIFICATE_STATUS_LABEL: Record<
+  'requested' | 'issued' | 'rejected' | 'withdrawn',
+  string
+> = {
+  requested: 'Awaiting doctor',
+  issued: 'Issued',
+  rejected: 'Declined',
+  withdrawn: 'Withdrawn',
+};
+
+/** Badge tones, matching the `Tone` union in components/ui/Badge. */
+export const CERTIFICATE_STATUS_TONE: Record<
+  'requested' | 'issued' | 'rejected' | 'withdrawn',
+  'warning' | 'success' | 'danger' | 'neutral'
+> = {
+  requested: 'warning',
+  issued: 'success',
+  rejected: 'danger',
+  withdrawn: 'neutral',
+};

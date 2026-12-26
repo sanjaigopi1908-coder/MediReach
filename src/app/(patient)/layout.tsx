@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import {
   CalendarDays,
+  FileText,
   LayoutDashboard,
   MessageSquare,
   Search,
@@ -21,6 +22,7 @@ const NAV = [
   { href: '/patient/appointments', label: 'Appointments', icon: <CalendarDays className="size-5" aria-hidden /> },
   { href: '/consultation', label: 'Consultations', icon: <Video className="size-5" aria-hidden /> },
   { href: '/messages', label: 'Messages', icon: <MessageSquare className="size-5" aria-hidden /> },
+  { href: '/patient/certificates', label: 'Certificates', icon: <FileText className="size-5" aria-hidden /> },
   { href: '/patient/profile', label: 'Profile', icon: <User className="size-5" aria-hidden /> },
   { href: '/patient/settings', label: 'Settings', icon: <Settings className="size-5" aria-hidden /> },
 ];

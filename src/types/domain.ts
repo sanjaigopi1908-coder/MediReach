@@ -335,7 +335,10 @@ export type NotificationType =
   | 'doctor_verified'
   | 'doctor_rejected'
   | 'new_message'
-  | 'review_received';
+  | 'review_received'
+  | 'certificate_requested'
+  | 'certificate_issued'
+  | 'certificate_rejected';
 
 export interface AppNotification {
   id: string;
@@ -396,6 +399,70 @@ export interface Paginated<T> {
 }
 
 /** Uniform result wrapper returned by service-layer mutations. */
+/* -------------------------------------------------------------------------- */
+/* Medical certificates                                                       */
+/* -------------------------------------------------------------------------- */
+
+export type CertificateKind =
+  | 'sick_leave'
+  | 'fitness_to_work'
+  | 'fitness_to_travel'
+  | 'medical_condition';
+
+export type CertificateStatus = 'requested' | 'issued' | 'rejected' | 'withdrawn';
+
+export interface MedicalCertificate {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  appointmentId: string | null;
+  kind: CertificateKind;
+  /**
+   * The patient's own account of what they need. Shown to the doctor deciding
+   * the request and to the patient; never rendered on the certificate itself,
+   * because a patient's description of their illness is not a clinical finding.
+   */
+  reason: string;
+  /** ISO date (no time): the first day covered. */
+  periodStart: string;
+  /** ISO date (no time): the last day covered, inclusive. */
+  periodEnd: string;
+  status: CertificateStatus;
+  /** The doctor's wording, and the only clinical text the document carries. */
+  clinicalStatement: string | null;
+  doctorNote: string | null;
+  /** Null unless issued. Presence of a number IS the proof it was issued. */
+  certificateNumber: string | null;
+  issuedAt: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+/** A certificate with the names needed to render or print it. */
+export interface MedicalCertificateDetail extends MedicalCertificate {
+  patientName: string;
+  patientDateOfBirth: string | null;
+  doctorName: string;
+  doctorQualifications: string | null;
+  doctorRegistrationNumber: string;
+  doctorSpecialty: string | null;
+}
+
+/**
+ * What a third party holding a printout is told. No diagnosis: confirming a
+ * document is genuine does not require disclosing why it was issued.
+ */
+export interface CertificateVerification {
+  certificateNumber: string;
+  kind: CertificateKind;
+  patientName: string;
+  doctorName: string;
+  doctorRegistration: string;
+  periodStart: string;
+  periodEnd: string;
+  issuedAt: string;
+}
+
 export type ServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: string };

@@ -13,6 +13,7 @@ const COLUMNS = [
       { href: '/hospitals', label: 'Nearby hospitals' },
       { href: '/register', label: 'Create an account' },
       { href: '/emergency', label: 'Emergency help' },
+      { href: '/verify', label: 'Verify a certificate' },
     ],
   },
   {
@@ -27,6 +28,7 @@ const COLUMNS = [
     title: 'Company',
     links: [
       { href: '/about', label: 'About MediReach' },
+      { href: '/verify', label: 'Verify a certificate' },
       { href: '/contact', label: 'Contact us' },
       { href: '/privacy', label: 'Privacy policy' },
       { href: '/terms', label: 'Terms & conditions' },

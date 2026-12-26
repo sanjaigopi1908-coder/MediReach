@@ -46,7 +46,18 @@ export type DbNotificationType =
   | 'doctor_verified'
   | 'doctor_rejected'
   | 'new_message'
-  | 'review_received';
+  | 'review_received'
+  | 'certificate_requested'
+  | 'certificate_issued'
+  | 'certificate_rejected';
+
+export type DbCertificateKind =
+  | 'sick_leave'
+  | 'fitness_to_work'
+  | 'fitness_to_travel'
+  | 'medical_condition';
+
+export type DbCertificateStatus = 'requested' | 'issued' | 'rejected' | 'withdrawn';
 
 /* -------------------------------------------------------------------------- */
 /* Row shapes                                                                 */
@@ -286,6 +297,40 @@ export type ReviewRow = {
   updated_at: string;
 }
 
+export type MedicalCertificateRow = {
+  id: string;
+  patient_id: string;
+  doctor_id: string;
+  appointment_id: string | null;
+  kind: DbCertificateKind;
+  /** The patient's own statement. Never printed as a clinical finding. */
+  reason: string;
+  period_start: string;
+  period_end: string;
+  status: DbCertificateStatus;
+  /** What the certificate says, written by the doctor. Null until issued. */
+  clinical_statement: string | null;
+  doctor_note: string | null;
+  /** Allocated by the database at issue; null in every other state. */
+  certificate_number: string | null;
+  issued_at: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Return shape of verify_medical_certificate(): no diagnosis, by design. */
+export type CertificateVerificationRow = {
+  certificate_number: string;
+  kind: DbCertificateKind;
+  patient_name: string;
+  doctor_name: string;
+  doctor_registration: string;
+  period_start: string;
+  period_end: string;
+  issued_at: string;
+}
+
 export type ConversationRow = {
   id: string;
   patient_id: string;
@@ -402,6 +447,21 @@ export type Database = {
         Row: EmergencyContactRow;
         Insert: Insertable<EmergencyContactRow, 'patient_id' | 'name' | 'phone'>;
         Update: Partial<EmergencyContactRow>;
+        Relationships: [];
+      };
+      medical_certificates: {
+        Row: MedicalCertificateRow;
+        /*
+         * No Update. Every transition runs through
+         * decide_medical_certificate / withdraw_medical_certificate, and the
+         * table has no UPDATE policy, so a typed .update() here would only
+         * compile and then fail at runtime with 42501.
+         */
+        Insert: Insertable<
+          MedicalCertificateRow,
+          'patient_id' | 'doctor_id' | 'kind' | 'reason' | 'period_start' | 'period_end'
+        >;
+        Update: never;
         Relationships: [];
       };
       notifications: {
@@ -665,6 +725,23 @@ export type Database = {
         Args: Record<string, never>;
         Returns: boolean;
       };
+      decide_medical_certificate: {
+        Args: {
+          p_certificate_id: string;
+          p_issue: boolean;
+          p_clinical_statement?: string | null;
+          p_doctor_note?: string | null;
+        };
+        Returns: MedicalCertificateRow;
+      };
+      withdraw_medical_certificate: {
+        Args: { p_certificate_id: string };
+        Returns: MedicalCertificateRow;
+      };
+      verify_medical_certificate: {
+        Args: { p_number: string };
+        Returns: CertificateVerificationRow[];
+      };
     };
     Enums: {
       user_role: DbUserRole;
@@ -678,6 +755,8 @@ export type Database = {
       payment_status: DbPaymentStatus;
       credential_type: DbCredentialType;
       notification_type: DbNotificationType;
+      certificate_kind: DbCertificateKind;
+      certificate_status: DbCertificateStatus;
       gender: DbGender;
       video_provider: DbVideoProvider;
     };

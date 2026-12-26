@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import {
   CalendarClock,
   CalendarDays,
+  FileText,
   Inbox,
   LayoutDashboard,
   MessageSquare,
@@ -18,6 +19,7 @@ import {
   getDoctorDashboardStats,
   getUnreadNotificationCount,
 } from '@/services/appointment.service';
+import { countPendingCertificates } from '@/services/certificate.service';
 
 
 /*
@@ -42,9 +44,10 @@ export default async function DoctorLayout({ children }: { children: ReactNode }
   const user = await requireRole('doctor');
   if (!user) redirect('/login?next=/doctor/dashboard');
 
-  const [unread, stats] = await Promise.all([
+  const [unread, stats, pendingCertificates] = await Promise.all([
     getUnreadNotificationCount(user.userId),
     getDoctorDashboardStats(user.userId),
+    countPendingCertificates(user.userId),
   ]);
 
   const nav = [
@@ -59,6 +62,12 @@ export default async function DoctorLayout({ children }: { children: ReactNode }
     { href: '/doctor/availability', label: 'Availability', icon: <CalendarClock className="size-5" aria-hidden /> },
     { href: '/consultation', label: 'Consultations', icon: <Video className="size-5" aria-hidden /> },
     { href: '/messages', label: 'Messages', icon: <MessageSquare className="size-5" aria-hidden /> },
+    {
+      href: '/doctor/certificates',
+      label: 'Certificates',
+      icon: <FileText className="size-5" aria-hidden />,
+      badge: pendingCertificates,
+    },
     { href: '/doctor/reviews', label: 'Reviews', icon: <Star className="size-5" aria-hidden /> },
     { href: '/doctor/profile', label: 'Profile', icon: <User className="size-5" aria-hidden /> },
     { href: '/doctor/settings', label: 'Settings', icon: <Settings className="size-5" aria-hidden /> },
