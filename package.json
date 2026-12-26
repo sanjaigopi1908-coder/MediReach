@@ -16,6 +16,7 @@
     "verify": "npm run typecheck && npm run lint && npm run test && npm run db:check",
     "test:integration": "vitest run tests/integration",
     "seed:demo": "node scripts/seed-demo-accounts.mjs",
+    "export:hospitals": "node scripts/export-hospitals.mjs",
     "import:hospitals": "node scripts/import-hospitals.mjs",
     "import:hospitals:dry": "node scripts/import-hospitals.mjs --dry-run",
     "db:push": "node scripts/db-push.mjs",
