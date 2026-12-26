@@ -129,7 +129,25 @@ grant execute on function public.care_types_nearby(double precision, double prec
 
 -- -----------------------------------------------------------------------------
 -- Search, with the care-type filter and emergency-first ordering.
+--
+-- DROP FIRST, AND THIS IS NOT TIDYING.
+--   `create or replace function` replaces a function with the SAME argument
+--   list. This version adds p_care_type and p_emergency_first, so it does not
+--   replace the seven-argument function from 0016 — it creates a SECOND
+--   overload beside it. A seven-argument call then matches both, and
+--   PostgREST refuses an ambiguous overload (PGRST203) rather than guessing.
+--   The result would be a hospital search that returns nothing at all, on
+--   every page that uses it, immediately after this migration "succeeds".
+--
+--   Dropping the old signature explicitly is what makes this a replacement.
+--   It is spelled out in full because `drop function` also matches on the
+--   argument list.
 -- -----------------------------------------------------------------------------
+drop function if exists public.search_hospitals_nearby(
+  double precision, double precision, double precision, text,
+  public.hospital_type[], boolean, integer
+);
+
 create or replace function public.search_hospitals_nearby(
   p_latitude        double precision default null,
   p_longitude       double precision default null,
