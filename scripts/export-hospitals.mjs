@@ -136,6 +136,50 @@ const COLUMNS = [
 ];
 
 /* -------------------------------------------------------------------------- */
+/* Derived columns                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Computed here rather than stored. They are the difference between a list of
+ * names and a file you can act on: 2,291 of 2,413 rows have no website, and
+ * `google_maps_url` is the one link that exists for EVERY row and leads to the
+ * hospital's own phone number, opening hours and site.
+ *
+ * Mirrors googleMapsPlaceUrl in src/lib/hospital-links.ts. Duplicated rather
+ * than imported because this script is plain Node with no bundler and that
+ * module is TypeScript behind the @/ alias. If one changes, change both.
+ */
+const DERIVED = ['google_maps_url', 'directions_url'];
+
+function derive(row, column) {
+  if (column === 'google_maps_url') {
+    const query = [row.name, row.address_line, row.city, row.state]
+      .map((part) => (typeof part === 'string' ? part.trim() : ''))
+      // 'Address not recorded' is a sentinel the importer writes, not an
+      // address; sending it to Google is how a search returns nothing.
+      .filter((part) => part && part !== 'Address not recorded')
+      .filter((part, i, all) => all.indexOf(part) === i)
+      .join(', ');
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
+  if (column === 'directions_url') {
+    return `https://www.google.com/maps/dir/?api=1&destination=${row.latitude},${row.longitude}`;
+  }
+
+  return '';
+}
+
+/** Every column the output carries: stored, then derived. */
+const OUTPUT_COLUMNS = [...COLUMNS, ...DERIVED];
+
+const withDerived = (row) => ({
+  ...row,
+  google_maps_url: derive(row, 'google_maps_url'),
+  directions_url: derive(row, 'directions_url'),
+});
+
+/* -------------------------------------------------------------------------- */
 /* CSV                                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -156,6 +200,8 @@ const COLUMNS = [
  */
 const UNGUARDED = new Set([
   'phone',
+  'google_maps_url',
+  'directions_url',
   'latitude',
   'longitude',
   'beds_total',
@@ -178,8 +224,11 @@ function csvCell(value, column = null) {
 }
 
 function toCsv(rows) {
-  const lines = [COLUMNS.map((c) => csvCell(c, null)).join(',')];
-  for (const row of rows) lines.push(COLUMNS.map((c) => csvCell(row[c], c)).join(','));
+  const lines = [OUTPUT_COLUMNS.map((c) => csvCell(c, null)).join(',')];
+  for (const row of rows) {
+    const full = withDerived(row);
+    lines.push(OUTPUT_COLUMNS.map((c) => csvCell(full[c], c)).join(','));
+  }
   // CRLF and a UTF-8 BOM: Excel on Windows reads a BOM-less UTF-8 CSV as
   // the ANSI code page and mangles every non-Latin character in it.
   return `\ufeff${lines.join('\r\n')}\r\n`;
@@ -196,10 +245,11 @@ function toGeoJson(rows) {
     crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:OGC:1.3:CRS84' } },
     attribution: '© OpenStreetMap contributors, ODbL — rows where source = "osm"',
     features: rows.map((row) => {
+      const full = withDerived(row);
       const properties = {};
-      for (const c of COLUMNS) {
+      for (const c of OUTPUT_COLUMNS) {
         if (c === 'latitude' || c === 'longitude') continue;
-        properties[c] = row[c];
+        properties[c] = full[c];
       }
       return {
         type: 'Feature',
@@ -296,7 +346,7 @@ async function main() {
   if (rows.length === 0) fail('No rows matched. Check --city / --state spelling.');
 
   if (TO_STDOUT) {
-    process.stdout.write(JSON.stringify(rows, null, 2));
+    process.stdout.write(JSON.stringify(rows.map(withDerived), null, 2));
     return;
   }
 
@@ -313,7 +363,7 @@ async function main() {
 
   if (FORMAT === 'csv' || FORMAT === 'all') await write(`${base}.csv`, toCsv(rows));
   if (FORMAT === 'json' || FORMAT === 'all') {
-    await write(`${base}.json`, `${JSON.stringify(rows, null, 2)}\n`);
+    await write(`${base}.json`, `${JSON.stringify(rows.map(withDerived), null, 2)}\n`);
   }
   if (FORMAT === 'geojson' || FORMAT === 'all') {
     await write(`${base}.geojson`, `${JSON.stringify(toGeoJson(rows), null, 2)}\n`);
@@ -339,6 +389,9 @@ async function main() {
     facility tags        ${count((r) => (r.facilities ?? []).length > 0)}
     withdrawn (inactive) ${count((r) => !r.is_active)}
     demo records         ${count((r) => r.is_demo_record)}
+
+  Every row also carries google_maps_url and directions_url, derived from its
+  name and position — the only two links that exist for all ${rows.length}.
 `);
   for (const file of written) console.log(`    ${path.relative(root, file)}`);
   console.log();

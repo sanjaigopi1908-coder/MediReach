@@ -6,11 +6,9 @@ import {
   AlertTriangle,
   BedDouble,
   Clock,
-  ExternalLink,
   Globe,
   MapPin,
   Phone,
-  Stethoscope,
 } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -19,7 +17,9 @@ import { Rating } from '@/components/ui/Rating';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingBlock } from '@/components/ui/Spinner';
 import { HospitalRouteMap } from '@/components/domain/HospitalRouteMap';
+import { HospitalActions } from '@/components/domain/HospitalActions';
 import { getHospital } from '@/services/hospital.service';
+import { websiteHost } from '@/lib/hospital-links';
 import { formatHospitalAddress } from '@/lib/utils';
 import { HOSPITAL_TYPE_LABEL } from '@/config/constants';
 import type { Hospital } from '@/types/domain';
@@ -179,14 +179,7 @@ async function HospitalDetail({
   const origin =
     Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : undefined;
 
-  let websiteHost: string | null = null;
-  if (hospital.website) {
-    try {
-      websiteHost = new URL(hospital.website).host.replace(/^www\./, '');
-    } catch {
-      websiteHost = null;
-    }
-  }
+  const host = websiteHost(hospital);
 
   return (
     <>
@@ -299,17 +292,17 @@ async function HospitalDetail({
                 </Fact>
 
                 <Fact icon={<Globe className="size-4" />} label="Website">
-                  {hospital.website && websiteHost ? (
+                  {host ? (
                     <a
-                      href={hospital.website}
+                      href={hospital.website!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="break-all font-medium text-brand-700 hover:underline"
                     >
-                      {websiteHost}
+                      {host}
                     </a>
                   ) : (
-                    <span className="text-ink-soft">No website on record.</span>
+                    <span className="text-ink-soft">Not recorded.</span>
                   )}
                 </Fact>
               </dl>
@@ -318,49 +311,10 @@ async function HospitalDetail({
 
           <Card>
             <CardHeader>
-              <CardTitle>Book an appointment</CardTitle>
+              <CardTitle>Visit or contact</CardTitle>
             </CardHeader>
-            <CardBody className="space-y-3">
-              {hospital.website ? (
-                <>
-                  <a
-                    href={hospital.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-                  >
-                    Book on the hospital&rsquo;s website
-                    <ExternalLink className="size-4" aria-hidden />
-                  </a>
-                  <p className="text-xs text-ink-muted">
-                    Opens {websiteHost ?? 'their site'} in a new tab. Booking is handled by the
-                    hospital, not by MediReach — we cannot confirm they take appointments
-                    online, or what the site will ask you for.
-                  </p>
-                </>
-              ) : (
-                <p className="text-sm text-ink-soft">
-                  This hospital has no website on record, so there is nothing for us to send you
-                  to.{' '}
-                  {hospital.phone
-                    ? 'Phoning them is the reliable route.'
-                    : 'We hold no phone number for them either.'}
-                </p>
-              )}
-
-              <div className="border-t border-hairline pt-3">
-                <Link
-                  href="/doctors"
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
-                >
-                  <Stethoscope className="size-4" aria-hidden />
-                  Or book a verified doctor through MediReach
-                </Link>
-                <p className="mt-1 text-xs text-ink-muted">
-                  Appointments booked here are confirmed in the app, with a consultation room
-                  and messaging. The hospital&rsquo;s own site is outside that.
-                </p>
-              </div>
+            <CardBody>
+              <HospitalActions hospital={hospital} />
             </CardBody>
           </Card>
         </aside>
